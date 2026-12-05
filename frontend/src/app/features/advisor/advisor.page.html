@@ -1,0 +1,134 @@
+<div class="page" [attr.aria-busy]="state.loading()">
+  <div class="page-head">
+    <p class="muted">Practical suggestions for your next posts, each one tied to numbers from your analytics.</p>
+  </div>
+
+  <div class="controls" role="group" aria-label="Advisor controls">
+    <div class="group">
+      <span class="group-label small muted" id="adv-days-label">Look at</span>
+      <div class="segmented" role="group" aria-labelledby="adv-days-label">
+        @for (d of dayOptions; track d) {
+          <button type="button" [class.active]="state.days() === d" [attr.aria-pressed]="state.days() === d" (click)="state.setDays(d)">Last {{ d }} days</button>
+        }
+      </div>
+    </div>
+    <span class="spacer"></span>
+    <button type="button" (click)="state.generate()" [disabled]="state.loading()" data-testid="refresh">
+      <mat-icon aria-hidden="true">refresh</mat-icon>{{ state.result() ? 'Refresh advice' : 'Get advice' }}
+    </button>
+    <a class="btn" routerLink="/analytics" [queryParams]="state.days() === 14 ? { days: 14 } : {}"><mat-icon aria-hidden="true">monitoring</mat-icon>See the numbers</a>
+  </div>
+
+  @if (state.error(); as e) {
+    <div class="alert bad" role="alert">
+      <strong>Couldn’t get advice</strong>
+      <span>{{ e }}</span>
+      <div class="row"><button type="button" (click)="state.generate()" [disabled]="state.loading()">Try again</button></div>
+    </div>
+  }
+
+  @if (!state.result() && state.loading()) {
+    <section class="card loading" aria-live="polite" data-testid="advisor-loading">
+      <mat-spinner diameter="28" />
+      <div>
+        <strong>Reading your numbers…</strong>
+        @if (slow()) { <p class="muted small">Still working. Advice written by an AI model can take up to half a minute.</p> }
+      </div>
+    </section>
+  }
+
+  @if (view(); as v) {
+    <div class="content" [class.dim]="state.loading()">
+      <!-- ================= Where this came from ================= -->
+      <div class="provenance" data-testid="provenance">
+        <span class="badge" [class.ok]="v.usesAi" [class.plain]="!v.usesAi" data-testid="source">
+          <mat-icon aria-hidden="true">{{ v.usesAi ? 'auto_awesome' : 'rule' }}</mat-icon>{{ v.r.sourceLabel }}
+        </span>
+        @if (v.r.isSample) { <span class="badge demo plain">Sample analytics</span> }
+        @if (v.range; as range) { <span class="small muted">{{ range }} ({{ v.r.days }} days)</span> }
+        <span class="small muted">Generated {{ v.generated.day.toLowerCase() }} at {{ v.generated.time }}</span>
+      </div>
+
+      @if (v.r.notice; as notice) {
+        <div class="alert info" role="note" data-testid="notice">
+          <span>{{ notice }}</span>
+        </div>
+      }
+
+      <!-- ================= Headline ================= -->
+      <section class="card headline" aria-labelledby="headline-title">
+        <h2 id="headline-title" class="sr-only">Summary</h2>
+        <mat-icon aria-hidden="true">insights</mat-icon>
+        <p data-testid="headline">{{ v.r.headline }}</p>
+      </section>
+
+      <!-- ================= Recommendations ================= -->
+      <section aria-labelledby="recs-title" class="stack">
+        <h2 id="recs-title">What to do next</h2>
+        <ol class="recs">
+          @for (x of v.recs; track x.rec.id) {
+            <li class="card rec" [class]="'rec ' + x.rec.priority" [attr.data-rec]="x.rec.id">
+              <div class="rec-top">
+                <span class="area"><mat-icon aria-hidden="true">{{ x.area.icon }}</mat-icon>{{ x.area.label }}</span>
+                <span class="badge" [class]="'badge ' + x.priority.tone">{{ x.priority.label }}</span>
+              </div>
+              <h3>{{ x.rec.title }}</h3>
+              <p class="why">{{ x.rec.why }}</p>
+              <div class="steps">
+                <span class="small muted strong">What to do</span>
+                <ol>
+                  @for (s of x.rec.steps; track $index) { <li>{{ s }}</li> }
+                </ol>
+              </div>
+              @if (x.evidence.length > 0) {
+                <div class="evidence">
+                  <span class="small muted strong">Based on</span>
+                  <ul>
+                    @for (f of x.evidence; track f!.id) {
+                      <li class="chip"><span class="chip-label">{{ f!.label }}</span> <strong>{{ f!.value }}</strong></li>
+                    }
+                  </ul>
+                </div>
+              }
+              @if (x.rec.action; as a) {
+                <div class="row">
+                  <button type="button" class="primary" (click)="act(a)"><mat-icon aria-hidden="true">{{ actionIcon(a) }}</mat-icon>{{ a.label }}</button>
+                </div>
+              }
+            </li>
+          }
+        </ol>
+      </section>
+
+      <!-- ================= Facts ================= -->
+      @if (v.r.facts.length > 0) {
+        <section class="card" aria-labelledby="facts-title">
+          <h2 id="facts-title">The numbers behind the advice</h2>
+          <p class="small muted lead">
+            The app calculated these figures from your analytics and posts.
+            @if (v.usesAi) { OpenAI wrote the wording using only these figures, your business name and the first line of one or two posts, not your full captions. }
+          </p>
+          <dl class="facts" data-testid="facts">
+            @for (f of v.r.facts; track f.id) {
+              <div class="fact" [attr.data-fact]="f.id">
+                <dt>{{ f.label }}</dt>
+                <dd class="value">{{ f.value }}</dd>
+                @if (f.detail) { <dd class="detail small muted">{{ f.detail }}</dd> }
+              </div>
+            }
+          </dl>
+        </section>
+      }
+
+      <!-- ================= Caveats ================= -->
+      @if (v.r.caveats.length > 0) {
+        <section class="card" aria-labelledby="caveats-title">
+          <h2 id="caveats-title">Keep in mind</h2>
+          <ul class="caveats" data-testid="caveats">
+            @for (c of v.r.caveats; track $index) { <li>{{ c }}</li> }
+          </ul>
+        </section>
+      }
+    </div>
+  }
+</div>

@@ -1,0 +1,38 @@
+# ---------- Secrets and local environment ----------
+.env
+.env.*
+!.env.example
+*.pfx
+*.key
+secrets.json
+appsettings.*.local.json
+
+# ---------- .NET ----------
+bin/
+obj/
+*.user
+*.suo
+*.rsuser
+.vs/
+TestResults/
+# Local data: encrypted token key ring, uploaded images
+backend/SocialSphere.Api/App_Data/
+backend/SocialSphere.Api/uploads/
+
+# ---------- Angular / Node ----------
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+frontend/out-tsc/
+npm-debug.log*
+
+# ---------- IDEs ----------
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# ---------- OS ----------
+.DS_Store
+Thumbs.db
+desktop.ini

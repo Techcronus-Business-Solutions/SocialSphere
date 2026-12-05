@@ -1,0 +1,335 @@
+<div class="page" [attr.aria-busy]="loading()">
+  <div class="page-head">
+    <p class="muted">How your posts are doing: who they reach, how people react, and which days and posts do best.</p>
+  </div>
+
+  <!-- ================= Filters ================= -->
+  <div class="filters" role="group" aria-label="Analytics filters">
+    <div class="group">
+      <span class="group-label small muted" id="days-label">Period</span>
+      <div class="segmented" role="group" aria-labelledby="days-label">
+        @for (d of dayOptions; track d) {
+          <button type="button" [class.active]="days() === d" [attr.aria-pressed]="days() === d" (click)="setDays(d)">{{ d }} days</button>
+        }
+      </div>
+    </div>
+    <div class="group">
+      <span class="group-label small muted" id="platform-label">Platform</span>
+      <div class="segmented" role="group" aria-labelledby="platform-label">
+        <button type="button" [class.active]="platform() === null" [attr.aria-pressed]="platform() === null" (click)="setPlatform(null)">All</button>
+        @for (p of platformOptions; track p) {
+          <button type="button" [class.active]="platform() === p" [attr.aria-pressed]="platform() === p" (click)="setPlatform(p)">{{ p }}</button>
+        }
+      </div>
+    </div>
+    <span class="spacer"></span>
+    <div class="group">
+      <span class="group-label small muted" id="view-label">Show</span>
+      <div class="segmented" role="group" aria-labelledby="view-label">
+        <button type="button" [class.active]="view() === 'charts'" [attr.aria-pressed]="view() === 'charts'" (click)="view.set('charts')"><mat-icon aria-hidden="true">show_chart</mat-icon>Charts</button>
+        <button type="button" [class.active]="view() === 'tables'" [attr.aria-pressed]="view() === 'tables'" (click)="view.set('tables')"><mat-icon aria-hidden="true">table_rows</mat-icon>Tables</button>
+      </div>
+    </div>
+  </div>
+
+  @if (error(); as e) {
+    <div class="alert bad" role="alert">
+      <strong>Couldn’t load analytics</strong>
+      <span>{{ e }}</span>
+      <div class="row"><button type="button" (click)="load()">Try again</button></div>
+    </div>
+  }
+
+  @if (!data() && loading()) {
+    <section class="card loading" aria-live="polite">
+      <mat-spinner diameter="28" />
+      <span class="muted">Loading analytics…</span>
+    </section>
+  }
+
+  @if (data(); as a) {
+    <div class="content" [class.dim]="loading()">
+      @if (a.isSample) {
+        <div class="alert demo" role="note">
+          <strong>Sample analytics</strong>
+          <span>These numbers are seeded sample data for the demo workspace. They are not from a real Instagram or Facebook account.</span>
+        </div>
+      } @else if (a.includesSample) {
+        <div class="alert demo" role="note">
+          <strong>Includes sample analytics</strong>
+          <span>Some of these numbers are seeded sample data. The rest come from real posts.</span>
+        </div>
+      }
+
+      @if (staleNote(); as note) {
+        <div class="alert warn" role="note">
+          <strong>These numbers are not from the last few days</strong>
+          <span>
+            {{ note }} Platforms report with a delay, and sample numbers stop at the day they were created.
+            @if (a.isSample) { <a routerLink="/dashboard">Reset the demo data on the dashboard</a> to refresh them. }
+          </span>
+        </div>
+      }
+
+      @if (!a.hasData) {
+        <section class="card empty">
+          <mat-icon class="big" aria-hidden="true">monitoring</mat-icon>
+          <h2>No analytics for this selection yet</h2>
+          <p class="muted">
+            @if (a.platform) { There are no numbers for {{ a.platform }} in this period. } @else {
+              Reach, engagement and follower numbers appear here once your posts have performance data.
+            }
+          </p>
+          <div class="row center">
+            @if (a.platform) { <button type="button" (click)="setPlatform(null)">Show all platforms</button> }
+            <a class="btn" routerLink="/studio">Create content</a>
+            <a class="btn" routerLink="/calendar">Open the calendar</a>
+          </div>
+        </section>
+      } @else {
+        <!-- ================= KPIs ================= -->
+        <section aria-labelledby="kpi-title">
+          <div class="section-head">
+            <h2 id="kpi-title">{{ rangeLabel() }} <span class="muted small">({{ a.days }} days, {{ a.timeZone }})</span></h2>
+            @if (previousLabel(); as prev) {
+              <span class="small muted">Compared with {{ prev }}</span>
+            } @else if (a.previousUnavailableReason; as why) {
+              <span class="small muted">{{ why }}</span>
+            }
+          </div>
+          <div class="kpis">
+            @for (k of kpis(); track k.key) {
+              <div class="card kpi" [attr.data-kpi]="k.key">
+                <span class="label">{{ k.label }}</span>
+                <span class="value">{{ k.value }}</span>
+                @if (k.delta; as d) {
+                  <span class="delta" [class]="d.tone" [attr.aria-label]="d.spoken">
+                    <mat-icon aria-hidden="true">{{ d.icon }}</mat-icon>{{ d.text }}
+                  </span>
+                  <span class="muted small" aria-hidden="true">{{ k.detail }}</span>
+                } @else {
+                  <span class="muted small">No comparison</span>
+                }
+              </div>
+            }
+          </div>
+        </section>
+
+        <!-- ================= Trend ================= -->
+        <section class="card" aria-labelledby="trend-title">
+          <div class="card-head">
+            <h2 id="trend-title">Daily {{ metricInfo().label.toLowerCase() }}</h2>
+            @if (a.isSample) { <span class="badge demo plain" matTooltip="Seeded sample analytics for the demo workspace.">Sample analytics</span> }
+            <span class="spacer"></span>
+            <div class="segmented" role="group" aria-label="Measure">
+              @for (m of metrics; track m.key) {
+                <button type="button" [class.active]="metric() === m.key" [attr.aria-pressed]="metric() === m.key" (click)="metric.set(m.key)">{{ m.label }}</button>
+              }
+            </div>
+          </div>
+
+          @if (view() === 'charts') {
+            @if (legend().length > 1) {
+              <ul class="legend" aria-label="Platforms">
+                @for (l of legend(); track l.platform) {
+                  <li><i class="key" [style.background]="l.color" aria-hidden="true"></i>{{ l.platform }}</li>
+                }
+              </ul>
+            }
+            @if (trendConfig(); as cfg) {
+              <app-chart [config]="cfg" [label]="trendSummary()" [height]="280" data-testid="trend-chart" />
+            }
+          } @else {
+            <div class="table-wrap">
+              <table class="data" data-testid="trend-table">
+                <caption class="sr-only">{{ metricInfo().label }} for each day</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Day</th>
+                    @for (l of legend(); track l.platform) { <th scope="col" class="n">{{ l.platform }}</th> }
+                    @if (legend().length > 1) { <th scope="col" class="n">Both</th> }
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of trendRows(); track r.date) {
+                    <tr>
+                      <th scope="row">{{ r.date }}</th>
+                      @for (v of r.values; track $index) { <td class="n">{{ num(v) }}</td> }
+                      @if (legend().length > 1) { <td class="n">{{ num(r.total) }}</td> }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+          <p class="small muted foot">
+            {{ metricInfo().label }}: {{ metricInfo().unit }}, one point per day. The newest numbers are from {{ short(a.to) }}.
+          </p>
+        </section>
+
+        <div class="two">
+          <!-- ================= Weekday ================= -->
+          <section class="card" aria-labelledby="week-title">
+            <div class="card-head">
+              <h2 id="week-title">Average reach by day of the week</h2>
+              @if (a.isSample) { <span class="badge demo plain" matTooltip="Seeded sample analytics for the demo workspace.">Sample analytics</span> }
+            </div>
+            @if (view() === 'charts') {
+              @if (weekdayConfig(); as cfg) {
+                <app-chart [config]="cfg" [label]="weekdaySummary()" [height]="230" data-testid="weekday-chart" />
+              }
+            } @else {
+              <div class="table-wrap">
+                <table class="data" data-testid="weekday-table">
+                  <caption class="sr-only">Average per day for each day of the week</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Day</th>
+                      <th scope="col" class="n">Reach</th>
+                      <th scope="col" class="n">Engagements</th>
+                      <th scope="col" class="n">Rate</th>
+                      <th scope="col" class="n">Days</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (w of a.weekdays; track w.day) {
+                      <tr>
+                        <th scope="row">{{ w.day }}</th>
+                        <td class="n">{{ w.daysCounted ? num(w.averageReach) : '–' }}</td>
+                        <td class="n">{{ w.daysCounted ? num(w.averageEngagements) : '–' }}</td>
+                        <td class="n">{{ w.daysCounted ? pct(w.engagementRate) : '–' }}</td>
+                        <td class="n">{{ w.daysCounted }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+            <p class="small muted foot">{{ weekdayNote() }}</p>
+          </section>
+
+          <!-- ================= Mix and platforms ================= -->
+          <div class="stack">
+            <section class="card" aria-labelledby="mix-title">
+              <div class="card-head"><h2 id="mix-title">How people reacted</h2></div>
+              @if (mix().length > 0) {
+                <ul class="bars" data-testid="mix">
+                  @for (m of mix(); track m.label) {
+                    <li [matTooltip]="m.text">
+                      <span class="bar-label">{{ m.label }}</span>
+                      <span class="track" role="img" [attr.aria-label]="m.text"><i [style.width.%]="m.share" [style.background]="m.color"></i></span>
+                      <span class="bar-value">{{ m.share.toFixed(1) }}%</span>
+                    </li>
+                  }
+                </ul>
+                <p class="small muted foot">Share of the {{ num(a.totals.engagements) }} engagements. Saves and shares tell you the most: they mean people want to come back to a post or pass it on.</p>
+              } @else {
+                <p class="muted">No reactions in this period.</p>
+              }
+            </section>
+
+            @if (platformRows().length > 0) {
+              <section class="card" aria-labelledby="plat-title">
+                <div class="card-head"><h2 id="plat-title">By platform</h2></div>
+                <ul class="plats">
+                  @for (p of platformRows(); track p.platform) {
+                    <li>
+                      <span class="platform-dot" [class]="p.platform" aria-hidden="true">{{ p.platform[0] }}</span>
+                      <div class="plat-main">
+                        <div class="plat-top">
+                          <strong>{{ p.platform }}</strong>
+                          <span class="small muted">{{ p.reach }} reach · {{ p.rate }} engagement · +{{ p.followers }} followers</span>
+                        </div>
+                        <span class="track" role="img" [attr.aria-label]="p.share.toFixed(0) + '% of total reach'"><i [style.width.%]="p.share" [style.background]="p.color"></i></span>
+                        @if (p.change; as c) { <span class="small muted">Reach: {{ c }} on the previous period</span> }
+                      </div>
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+          </div>
+        </div>
+
+        <!-- ================= Top posts ================= -->
+        <section class="card" aria-labelledby="top-title">
+          <div class="card-head">
+            <h2 id="top-title">Posts that did best</h2>
+            @if (a.isSample) { <span class="badge demo plain" matTooltip="Seeded sample analytics for the demo workspace.">Sample analytics</span> }
+          </div>
+          @if (noPostsNote(); as note) {
+            <p class="muted">{{ note }}</p>
+          } @else {
+            <div class="table-wrap">
+              <table class="data posts" data-testid="top-posts">
+                <caption class="sr-only">Posts published in this period, best engagement first</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Post</th>
+                    <th scope="col" class="n">Reach</th>
+                    <th scope="col" class="n">Rate</th>
+                    <th scope="col" class="n hide-narrow">Engagements</th>
+                    <th scope="col" class="n hide-narrow">Saves</th>
+                    <th scope="col" class="n hide-narrow">Clicks</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (r of topPosts(); track r.post.postId) {
+                    <tr>
+                      <th scope="row">
+                        <div class="post">
+                          <div class="thumb">
+                            @if (r.post.imageName) {
+                              <app-media-image [name]="r.post.imageName" [alt]="r.post.imageAltText ?? ''" />
+                            } @else {
+                              <span class="platform-dot" [class]="r.post.platform" aria-hidden="true">{{ r.post.platform[0] }}</span>
+                            }
+                          </div>
+                          <div class="post-main">
+                            <a [routerLink]="['/composer', r.post.postId]" class="post-title">{{ r.title }}</a>
+                            <span class="small muted">
+                              {{ r.post.platform }} · {{ r.when }}@if (r.post.campaignName) { · {{ r.post.campaignName }} }
+                            </span>
+                            @if (r.traits.length > 0) {
+                              <span class="traits">
+                                @for (t of r.traits; track t) { <span class="trait">{{ t }}</span> }
+                              </span>
+                            }
+                          </div>
+                        </div>
+                      </th>
+                      <td class="n">{{ r.reach }}</td>
+                      <td class="n"><strong>{{ r.rate }}</strong></td>
+                      <td class="n hide-narrow">{{ r.engagements }}</td>
+                      <td class="n hide-narrow">{{ r.saves }}</td>
+                      <td class="n hide-narrow">{{ r.clicks }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+          <p class="small muted foot">
+            Posts published in this period, best engagement first. Each post’s numbers run up to {{ short(a.to) }}.
+            @if (a.publishedPostsWithoutData > 0) {
+              {{ a.publishedPostsWithoutData }} published {{ a.publishedPostsWithoutData === 1 ? 'post has' : 'posts have' }} no numbers yet and {{ a.publishedPostsWithoutData === 1 ? 'is' : 'are' }} not listed.
+            }
+          </p>
+        </section>
+
+        <section class="card how" aria-labelledby="how-title">
+          <h2 id="how-title">How these numbers are worked out</h2>
+          <ul>
+            <li><strong>Engagements</strong> are likes, comments, shares and saves added together.</li>
+            <li><strong>Engagement rate</strong> is engagements divided by reach.</li>
+            <li>Each period ends on the newest day that has numbers, never later than yesterday, and is compared with the period of the same length just before it.</li>
+            <li>Days start and end at midnight in {{ a.timeZone }}.</li>
+          </ul>
+          <div class="row">
+            <a class="btn" routerLink="/advisor"><mat-icon aria-hidden="true">tips_and_updates</mat-icon>Get growth advice from these numbers</a>
+          </div>
+        </section>
+      }
+    </div>
+  }
+</div>

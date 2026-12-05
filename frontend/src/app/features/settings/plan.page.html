@@ -1,0 +1,104 @@
+<div class="page plan-page">
+  <header class="page-head">
+    <h2>Plan &amp; usage</h2>
+    <p class="muted">What your plan includes and how much of it you’ve used. Billing is simulated: nothing is charged and no card is collected.</p>
+  </header>
+
+  @if (notice(); as n) { <div class="alert ok" role="status">{{ n }}</div> }
+  @if (error(); as e) {
+    <div class="alert bad" role="alert"><span>{{ e }}</span>@if (!status()) { <button type="button" (click)="refresh()">Try again</button> }</div>
+  }
+
+  @if (loading() && !status()) {
+    <div class="card center-box"><mat-spinner diameter="28" aria-label="Loading your plan" /></div>
+  }
+
+  @if (status(); as s) {
+    <section class="card now" aria-labelledby="now-title">
+      <div class="now-head">
+        <div>
+          <p class="eyebrow">Your plan</p>
+          <h3 id="now-title" class="now-name">{{ s.plan.name }} <span class="badge demo plain">{{ priceLabel(s.plan.priceMonthlyUsd) }}{{ s.plan.priceMonthlyUsd ? ' / month' : '' }}</span></h3>
+          <p class="muted small">{{ s.plan.tagline }}@if (s.changedAtUtc) { · Since {{ s.changedAtUtc | date: 'd MMM y' }} }</p>
+        </div>
+      </div>
+
+      @if (!s.canChange && s.lockedReason) { <div class="alert demo" role="note">{{ s.lockedReason }}</div> }
+
+      <ul class="usage" aria-label="Usage">
+        @for (u of s.usage; track u.key) {
+          <li>
+            <div class="usage-top">
+              <span class="usage-label">{{ u.label }}</span>
+              <span class="usage-num" [class]="level(u)">{{ fmt(u.used) }} of {{ fmt(u.limit) }}</span>
+            </div>
+            <div class="meter" role="progressbar" [attr.aria-label]="u.label" aria-valuemin="0" [attr.aria-valuemax]="u.limit" [attr.aria-valuenow]="u.used">
+              <span class="fill" [class]="level(u)" [style.width.%]="percent(u)"></span>
+            </div>
+            @if (u.used > u.limit) {
+              <span class="small over">Over this plan’s limit. Your content is kept, but you can’t add more until you’re under it.</span>
+            } @else if (u.used >= u.limit) {
+              <span class="small over">At the limit. Make room, or choose a bigger plan.</span>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+
+    <section aria-labelledby="all-title" class="all">
+      <h3 id="all-title">All plans</h3>
+      <div class="plans">
+        @for (p of plans.catalog(); track p.tier) {
+          <article class="plan card" [class.current]="p.tier === s.plan.tier" [attr.data-plan]="p.tier">
+            <div class="plan-head">
+              <span class="plan-name">{{ p.name }}</span>
+              @if (p.tier === s.plan.tier) { <span class="badge ok plain">Your plan</span> }
+              @else if (p.recommended) { <span class="badge demo plain">Most popular</span> }
+            </div>
+            <div class="price"><span class="amount">{{ priceLabel(p.priceMonthlyUsd) }}</span> @if (p.priceMonthlyUsd) { <span class="per">per month</span> }</div>
+            <ul class="rights">
+              @for (r of rights; track r.key) {
+                <li [class.off]="!rightOn(r, p)"><mat-icon aria-hidden="true">{{ rightOn(r, p) ? 'check' : 'remove' }}</mat-icon><span>{{ rightText(r, p) }}</span></li>
+              }
+            </ul>
+            @if (p.tier !== s.plan.tier) {
+              <button type="button" [class.primary]="direction(p) === 'upgrade'" [disabled]="!s.canChange || saving()" (click)="startSwitch(p)">
+                {{ direction(p) === 'upgrade' ? 'Upgrade to ' + p.name : 'Switch to ' + p.name }}
+              </button>
+            }
+          </article>
+        }
+      </div>
+    </section>
+
+    @if (targetPlan(); as t) {
+      <section class="card confirm" role="region" aria-labelledby="confirm-title">
+        <h3 id="confirm-title">Switch to the {{ t.name }} plan?</h3>
+        <p class="muted">
+          {{ direction(t) === 'upgrade' ? 'Everything in your workspace stays as it is, and the bigger limits apply straight away.' : 'Everything you’ve made is kept. The smaller limits apply to anything new.' }}
+        </p>
+        @if (direction(t) === 'downgrade' && !t.limits.livePublishing) {
+          <div class="alert warn">The {{ t.name }} plan publishes in simulation only, so nothing will be posted to a real account.</div>
+        }
+        @if (overTarget().length) {
+          <div class="alert warn">
+            <span>You’re already over some of the {{ t.name }} limits:</span>
+            <ul>@for (o of overTarget(); track o.label) { <li>{{ fmt(o.used) }} {{ o.label }} (limit {{ fmt(o.limit) }})</li> }</ul>
+            <span>You’ll keep them, but you won’t be able to add more until you’re under the limit.</span>
+          </div>
+        }
+        @if (t.tier !== 'Demo') {
+          <label class="check"><input type="checkbox" [ngModel]="understood()" (ngModelChange)="understood.set($event)" />
+            <span>I understand this is a demo: the {{ t.name }} plan ({{ priceLabel(t.priceMonthlyUsd) }}/month) isn’t really charged and no payment details are collected.</span></label>
+        }
+        <div class="row">
+          <button type="button" class="primary" [disabled]="saving() || (t.tier !== 'Demo' && !understood())" (click)="confirmSwitch()">
+            @if (saving()) { <mat-spinner diameter="16" aria-label="Saving" /> }
+            Confirm switch to {{ t.name }}
+          </button>
+          <button type="button" [disabled]="saving()" (click)="cancelSwitch()">Keep my {{ s.plan.name }} plan</button>
+        </div>
+      </section>
+    }
+  }
+</div>

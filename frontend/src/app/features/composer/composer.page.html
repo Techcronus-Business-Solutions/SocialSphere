@@ -1,0 +1,355 @@
+<div class="page">
+  @if (loading()) {
+    <div class="state" role="status"><mat-spinner diameter="28" /><span class="muted">Loading the post…</span></div>
+  } @else if (loadError(); as e) {
+    <div class="alert bad" role="alert">
+      <span>{{ e }}</span>
+      <a class="btn" routerLink="/studio">Back to the studio</a>
+    </div>
+  } @else {
+    <div class="page-head">
+      <div class="row">
+        <a class="back" routerLink="/studio"><mat-icon aria-hidden="true">arrow_back</mat-icon>AI Content Studio</a>
+        <span class="spacer"></span>
+        <span class="badge plain" [class.ok]="post()?.status === 'Published'" [class.demo]="post()?.status === 'PublishedSimulated'">{{ statusLabel() }}</span>
+        @if (sourceLabel(); as s) { <span class="badge demo plain">{{ s }}</span> }
+        @if (post()?.isSample) { <span class="badge demo plain">Sample</span> }
+        @if (dirty()) { <span class="badge warn plain">Unsaved changes</span> }
+      </div>
+      @if (scheduledWhen(); as w) {
+        <p class="small muted">Scheduled for <strong>{{ w.day }} at {{ w.time }}</strong> · {{ w.zone }}</p>
+      }
+    </div>
+
+    @if (readOnly()) {
+      <div class="alert info" role="status">
+        <span>This post was {{ post()?.status === 'Published' ? 'published' : 'published (simulated, nothing was posted)' }}, so it can’t be edited. Duplicate it to start a new draft from the same text.</span>
+      </div>
+    }
+
+    <div class="layout">
+      <!-- ================= Editor ================= -->
+      <div class="stack">
+        <section class="card stack" [formGroup]="form" aria-labelledby="edit-title">
+          <h2 id="edit-title">Write the post</h2>
+
+          <div class="two">
+            <div class="field">
+              <span id="plat-label">Platform</span>
+              <div class="segmented" role="radiogroup" aria-labelledby="plat-label">
+                @for (p of platforms; track p) {
+                  <button type="button" role="radio" [class.active]="platform() === p" [attr.aria-checked]="platform() === p" [disabled]="readOnly()" (click)="form.controls.platform.setValue(p)">
+                    <span class="platform-dot" [class]="p" aria-hidden="true">{{ p[0] }}</span> {{ p }}
+                  </button>
+                }
+              </div>
+            </div>
+            <label class="field">
+              Campaign
+              <select formControlName="campaignId">
+                <option value="">No campaign</option>
+                @for (c of campaigns(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+              </select>
+            </label>
+          </div>
+
+          <label class="field">
+            Hook <span class="hint">The first line people see. Optional.</span>
+            <input type="text" formControlName="hook" maxlength="300" placeholder="A short line that stops the scroll" />
+          </label>
+
+          <label class="field">
+            Caption
+            <textarea formControlName="caption" rows="8" placeholder="Write the main message here…" [class.invalid]="charCount() > limit().chars"></textarea>
+          </label>
+
+          <label class="field">
+            Call to action <span class="hint">Tell people what to do next. Optional.</span>
+            <input type="text" formControlName="callToAction" maxlength="200" placeholder="e.g. Order ahead online" />
+          </label>
+
+          <div class="field">
+            <span id="tags-label">Hashtags</span>
+            <div class="tags" [class.disabled]="readOnly()">
+              @for (t of hashtags(); track t) {
+                <span class="chip">
+                  {{ t }}
+                  @if (!readOnly()) {
+                    <button type="button" class="chip-x" (click)="removeTag(t)" [attr.aria-label]="'Remove ' + t"><mat-icon aria-hidden="true">close</mat-icon></button>
+                  }
+                </span>
+              }
+              <input type="text" [formControl]="tagInput" class="tag-input" aria-labelledby="tags-label" maxlength="80"
+                     [placeholder]="hashtags().length ? 'Add another' : 'Type a hashtag and press Enter'"
+                     (keydown)="tagKey($event)" (blur)="addTags(tagInput.value)" />
+            </div>
+            <span class="hint small muted">Press Enter, space or a comma to add. The “#” is added for you.</span>
+          </div>
+
+          <div class="field" aria-labelledby="img-label">
+            <span id="img-label">{{ videoName() ? 'Cover picture' : 'Image' }} <span class="hint">JPEG, PNG or WebP, up to {{ maxImageMb }} MB. {{ videoName() ? 'Shown on calendars, previews and as the video’s thumbnail.' : platform() === 'Instagram' ? 'Instagram posts need one to be scheduled.' : 'Optional.' }}</span></span>
+            @if (imageName()) {
+              <div class="img-row">
+                <div class="thumb">
+                  @if (imagePreview(); as src) {
+                    <img [src]="src" [alt]="form.controls.altText.value" (load)="thumbLoaded($event)" />
+                  } @else if (!imageError()) {
+                    <mat-spinner diameter="22" />
+                  }
+                </div>
+                <div class="img-meta">
+                  @if (imageInfo(); as i) {
+                    <span class="small">{{ i.width }} × {{ i.height }} pixels@if (i.sizeBytes) { · {{ sizeText(i.sizeBytes) }} }</span>
+                  }
+                  @if (!readOnly()) {
+                    <div class="row">
+                      <button type="button" (click)="fileInput.click()" [disabled]="uploading()"><mat-icon aria-hidden="true">swap_horiz</mat-icon>Replace</button>
+                      <button type="button" class="danger" (click)="removeImage()" [disabled]="uploading() || imageLocked()"><mat-icon aria-hidden="true">delete</mat-icon>Remove</button>
+                    </div>
+                    @if (imageLocked()) { <span class="small muted">This post is scheduled, so it keeps its picture. Unschedule it to remove the picture.</span> }
+                  }
+                </div>
+              </div>
+            } @else if (!readOnly()) {
+              <div class="dropzone" [class.dragging]="dragging()" (dragover)="dragOver($event)" (dragleave)="dragging.set(false)" (drop)="dropFile($event)">
+                <mat-icon aria-hidden="true">add_photo_alternate</mat-icon>
+                <span>Drag a picture here or <button type="button" class="link" (click)="fileInput.click()" [disabled]="uploading()">choose a file</button></span>
+              </div>
+            } @else {
+              <p class="small muted">This post has no picture.</p>
+            }
+            <input #fileInput type="file" class="visually-hidden" accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-hidden="true" (change)="chooseFile(fileInput)" />
+            @if (uploading()) { <div class="row small" role="status"><mat-spinner diameter="16" /><span class="muted">Uploading…</span></div> }
+            @if (imageError(); as e) { <div class="alert bad small" role="alert">{{ e }}</div> }
+            @for (w of imageWarnings(); track w) { <div class="alert warn small" role="status">{{ w }}</div> }
+          </div>
+
+          <div class="field" aria-labelledby="vid-label">
+            <span id="vid-label">Video <span class="hint">Optional. MP4 or MOV, up to {{ maxVideoMb() }} MB on your {{ planName() }} plan. Instagram prefers 9:16 and 3 to 60 seconds.</span></span>
+            @if (videoName()) {
+              <div class="video-row">
+                <div class="player">
+                  @if (videoUrl(); as src) {
+                    <video #player [src]="src" [attr.poster]="imagePreview()" controls playsinline preload="metadata" aria-label="Video preview" (loadedmetadata)="playerMeta($event)" (error)="playerFailed()"></video>
+                  } @else if (!videoError()) {
+                    <mat-spinner diameter="22" />
+                  }
+                </div>
+                <div class="img-meta">
+                  @if (videoInfo(); as i) {
+                    <span class="small">{{ i.width }} × {{ i.height }}@if (i.seconds) { · {{ durationText(i.seconds) }} }@if (i.sizeBytes) { · {{ sizeText(i.sizeBytes) }} }</span>
+                  }
+                  @if (!readOnly()) {
+                    <div class="row">
+                      <button type="button" (click)="useThisFrame()" [disabled]="coverBusy() || !videoUrl()"><mat-icon aria-hidden="true">photo_camera</mat-icon>Use this frame as cover</button>
+                      <button type="button" (click)="videoInput.click()" [disabled]="videoUploading()"><mat-icon aria-hidden="true">swap_horiz</mat-icon>Replace</button>
+                      <button type="button" class="danger" (click)="removeVideo()" [disabled]="videoUploading()"><mat-icon aria-hidden="true">delete</mat-icon>Remove</button>
+                    </div>
+                    <span class="small muted">Pause on the frame you like, then choose “Use this frame as cover”.</span>
+                  }
+                  @if (coverBusy()) { <div class="row small" role="status"><mat-spinner diameter="16" /><span class="muted">Making the cover…</span></div> }
+                </div>
+              </div>
+            } @else if (!readOnly()) {
+              <div class="dropzone" [class.dragging]="videoDragging()" (dragover)="dragOverVideo($event)" (dragleave)="videoDragging.set(false)" (drop)="dropVideo($event)">
+                <mat-icon aria-hidden="true">video_call</mat-icon>
+                <span>Drag a video here or <button type="button" class="link" (click)="videoInput.click()" [disabled]="videoUploading()">choose a file</button></span>
+              </div>
+            } @else {
+              <p class="small muted">This post has no video.</p>
+            }
+            <input #videoInput type="file" class="visually-hidden" accept="video/mp4,video/quicktime,.mp4,.mov" tabindex="-1" aria-hidden="true" (change)="chooseVideo(videoInput)" />
+            @if (videoUploading()) { <div class="row small" role="status"><mat-spinner diameter="16" /><span class="muted">Uploading the video…</span></div> }
+            @if (videoError(); as e) { <div class="alert bad small" role="alert">{{ e }}</div> }
+            @for (w of videoWarnings(); track w) { <div class="alert warn small" role="status">{{ w }}</div> }
+            @if (videoName()) {
+              <p class="small muted">SocialSphere plans and previews video posts. Publishing a video to a real account isn’t part of this version, so publishing stays simulated.</p>
+            }
+          </div>
+
+          <label class="field">
+            Image description <span class="hint">Alt text for people using screen readers. Optional.</span>
+            <input type="text" formControlName="altText" maxlength="500" placeholder="Describe the picture in a sentence" />
+          </label>
+
+          @if (imageIdea && !post()) {
+            <p class="idea small"><mat-icon aria-hidden="true">image</mat-icon><span><strong>Image idea:</strong> {{ imageIdea }}</span></p>
+          }
+
+          <div class="row counters small" aria-live="polite">
+            <span [class.over]="charCount() > limit().chars">{{ charCount().toLocaleString('en-US') }} / {{ limit().chars.toLocaleString('en-US') }} characters</span>
+            @if (limit().hashtags; as max) {
+              <span [class.over]="hashtagCount() > max">{{ hashtagCount() }} / {{ max }} hashtags</span>
+            } @else {
+              <span>{{ hashtagCount() }} hashtags</span>
+            }
+          </div>
+
+          @if (dirty() && problems().length) {
+            <div class="alert bad small" role="alert"><ul>@for (p of problems(); track p) { <li>{{ p }}</li> }</ul></div>
+          }
+        </section>
+
+
+        <!-- ================= Schedule ================= -->
+        <section class="card stack" aria-labelledby="sched-title">
+          <div class="row">
+            <h2 id="sched-title">Schedule</h2>
+            <span class="spacer"></span>
+            @if (post()?.status === 'Scheduled') { <span class="badge ok">Scheduled</span> }
+          </div>
+
+          @if (readOnly()) {
+            <p class="muted small">This post is already published, so it can't be scheduled again.</p>
+          } @else {
+            @if (post()?.status === 'Scheduled' && scheduledWhen(); as w) {
+              <div class="when">
+                <mat-icon aria-hidden="true">event_available</mat-icon>
+                <div>
+                  <strong>{{ w.day }} at {{ w.time }}</strong>
+                  <div class="small muted">{{ w.zone }}</div>
+                  @if (scheduledElsewhere(); as e) { <div class="small muted">{{ e }}</div> }
+                </div>
+              </div>
+              @if (!scheduleOpen()) {
+                <div class="row">
+                  <button type="button" (click)="scheduleOpen.set(true)" [disabled]="scheduling() || !!scheduleBlocker()"><mat-icon aria-hidden="true">edit_calendar</mat-icon>Change time</button>
+                  <button type="button" (click)="unschedule()" [disabled]="scheduling() || dirty()"><mat-icon aria-hidden="true">event_busy</mat-icon>Unschedule</button>
+                  <a class="btn" routerLink="/calendar" [queryParams]="calendarQuery()"><mat-icon aria-hidden="true">calendar_month</mat-icon>View calendar</a>
+                </div>
+                @if (scheduleBlocker(); as why) { <p class="small muted">{{ why }}</p> }
+                @if (scheduleError(); as e) { <div class="alert bad small" role="alert">{{ e }}</div> }
+              }
+            }
+            @if (showScheduleForm()) {
+              @if (scheduleBlocker(); as why) {
+                <p class="muted small">{{ why }}</p>
+              } @else {
+                <app-schedule-form
+                  [initial]="scheduleStart()"
+                  [busy]="scheduling()"
+                  [error]="scheduleError()"
+                  [cancellable]="scheduleOpen()"
+                  [submitLabel]="post()?.status === 'Scheduled' ? 'Save new time' : 'Schedule post'"
+                  (submitted)="submitSchedule($event)"
+                  (cancelled)="scheduleOpen.set(false)" />
+              }
+            }
+          }
+        </section>
+
+        <!-- ================= Publish ================= -->
+        @if (post(); as p) {
+          <section class="card stack" aria-labelledby="pub-title">
+            <div class="row">
+              <h2 id="pub-title">Publish</h2>
+              <span class="spacer"></span>
+              @if (p.status === 'Published') { <span class="badge ok">Published</span> }
+              @else if (p.status === 'PublishedSimulated') { <span class="badge demo">Published (simulated)</span> }
+            </div>
+            @if (readOnly() && !justPublished()) {
+              <p class="muted small">This post is already published.</p>
+            } @else {
+              <app-publish-panel [post]="p" [blocker]="publishBlocker()" (published)="onPublished($event)" />
+            }
+          </section>
+        }
+
+        <!-- ================= AI rewrite ================= -->
+        @if (!readOnly()) {
+          <section class="card stack" aria-labelledby="assist-title">
+            <div class="row">
+              <h2 id="assist-title">Rewrite with AI</h2>
+              <span class="spacer"></span>
+              @if (assist(); as a) { <span class="badge" [class.ok]="a.source === 'OpenAI'" [class.demo]="a.source !== 'OpenAI'">{{ a.sourceLabel }}</span> }
+            </div>
+            <p class="muted small">Ask for a new take on what you have written. Nothing changes until you choose “Use this”.</p>
+
+            <div class="row">
+              <button type="button" (click)="rewrite('shorter')" [disabled]="assisting() || !canRewrite()"><mat-icon aria-hidden="true">short_text</mat-icon>Shorter</button>
+              <button type="button" (click)="rewrite('different')" [disabled]="assisting() || !canRewrite()"><mat-icon aria-hidden="true">shuffle</mat-icon>Different angle</button>
+              <button type="button" (click)="tonePicker.set(!tonePicker())" [attr.aria-expanded]="tonePicker()" [disabled]="assisting() || !canRewrite()"><mat-icon aria-hidden="true">record_voice_over</mat-icon>Change the tone</button>
+            </div>
+            @if (tonePicker()) {
+              <div class="row" role="group" aria-label="Choose a tone">
+                @for (t of tones; track t.value) { <button type="button" class="pill" (click)="rewrite(t.value)" [disabled]="assisting()">{{ t.label }}</button> }
+              </div>
+            }
+            @if (!canRewrite()) { <p class="small muted">Write a caption first to enable rewrites.</p> }
+
+            @if (assisting()) { <div class="state" role="status"><mat-spinner diameter="22" /><span class="muted">Writing…</span></div> }
+            @if (assistError(); as e) { <div class="alert bad small" role="alert">{{ e }}</div> }
+            @if (assistInfo(); as i) { <div class="alert info small" role="status">{{ i }}</div> }
+
+            @if (assist(); as a) {
+              @if (a.notice) { <div class="alert small" [class.warn]="a.source !== 'OpenAI'" [class.info]="a.source === 'OpenAI'" role="status">{{ a.notice }}</div> }
+              <div class="suggestions">
+                @for (o of a.options; track $index) {
+                  <article class="suggestion">
+                    <p class="muted small">{{ o.angle }} · {{ o.characterCount }} characters</p>
+                    <p class="s-text">{{ o.fullText }}</p>
+                    <div class="row">
+                      <button type="button" class="primary" (click)="useSuggestion(o)">Use this</button>
+                    </div>
+                  </article>
+                }
+              </div>
+              <div class="row"><button type="button" class="link" (click)="assist.set(null)">Dismiss suggestions</button></div>
+            }
+          </section>
+        }
+      </div>
+
+      <!-- ================= Preview and actions ================= -->
+      <aside class="preview-col">
+        <div class="card stack preview-card">
+          <div class="row">
+            <h2>{{ platform() }} preview</h2>
+            <span class="spacer"></span>
+            @if (isDemoContent()) { <span class="badge demo">Demo content</span> }
+          </div>
+
+          @if (text().trim()) {
+            @if (platform() === 'Instagram') {
+              <app-instagram-preview [caption]="text()" [handle]="handle()" [imageUrl]="imagePreview()" [videoUrl]="videoUrl()" [altText]="form.controls.altText.value" [topic]="previewTopic()" [isDemo]="isDemoContent()" />
+            } @else {
+              <app-facebook-preview [text]="text()" [pageName]="pageName()" [link]="firstUrl()" [imageUrl]="imagePreview()" [videoUrl]="videoUrl()" [altText]="form.controls.altText.value" [isDemo]="isDemoContent()" />
+            }
+          } @else {
+            <div class="empty">
+              <span class="platform-dot big" [class]="platform()" aria-hidden="true">{{ platform()[0] }}</span>
+              <p>Your {{ platform() }} preview will appear here.</p>
+              <p class="muted small">Start writing and it updates as you type.</p>
+            </div>
+          }
+
+          @if (error(); as e) { <div class="alert bad" role="alert">{{ e }}</div> }
+          @if (notice(); as n) { <div class="alert ok" role="status">{{ n }}</div> }
+
+          <div class="actions">
+            @if (!readOnly()) {
+              <button type="button" class="primary" (click)="save()" [disabled]="saving() || working() || !dirty() || problems().length > 0">
+                <mat-icon aria-hidden="true">save</mat-icon>{{ saving() ? 'Saving…' : post() ? 'Save changes' : 'Save draft' }}
+              </button>
+              @if (dirty()) { <button type="button" (click)="discard()" [disabled]="saving() || working()">{{ post() ? 'Discard changes' : 'Discard' }}</button> }
+            }
+            @if (post(); as p) {
+              <button type="button" (click)="duplicate()" [disabled]="saving() || working()"><mat-icon aria-hidden="true">content_copy</mat-icon>{{ readOnly() ? 'Duplicate as new draft' : 'Duplicate' }}</button>
+              @if (!readOnly()) {
+                <span class="spacer"></span>
+                @if (!confirmDelete()) {
+                  <button type="button" class="danger" (click)="confirmDelete.set(true)" [disabled]="saving() || working()"><mat-icon aria-hidden="true">delete</mat-icon>Delete</button>
+                } @else {
+                  <span class="small">Delete this post?</span>
+                  <button type="button" class="danger" (click)="remove()" [disabled]="working()">Yes, delete</button>
+                  <button type="button" (click)="confirmDelete.set(false)" [disabled]="working()">Cancel</button>
+                }
+              }
+            }
+          </div>
+          @if (!post() && !dirty()) { <p class="muted small">Write something to save it as a draft.</p> }
+        </div>
+      </aside>
+    </div>
+  }
+</div>

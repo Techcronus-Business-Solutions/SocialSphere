@@ -1,0 +1,136 @@
+<div class="register">
+  <header class="top">
+    <a class="brand" routerLink="/login" aria-label="SocialSphere AI, back to sign in">
+      <img class="logo-img" src="logo.png" alt="" width="176" height="40" />
+      <span class="ai">AI</span>
+    </a>
+    <span class="grow"></span>
+    <span class="muted small have">Already have an account?</span>
+    <a mat-stroked-button routerLink="/login">Sign in</a>
+  </header>
+
+  <main class="body" id="main">
+    <section class="intro">
+      <h1>Choose your plan</h1>
+      <p class="muted lead">Start free, or pick the plan that fits how much you post. Bigger plans include more of everything, and you can change plans at any time.</p>
+    </section>
+
+    @if (options() && !options()!.registrationEnabled) {
+      <div class="alert warn" role="alert">Sign-ups are turned off on this server. Ask whoever runs it, or <a routerLink="/login">sign in</a> if you already have an account.</div>
+    }
+
+    @if (plans.failed()) {
+      <div class="alert bad" role="alert">
+        <span>Couldn’t load the plans. Is the backend running?</span>
+        <button mat-button type="button" (click)="plans.load(true)">Try again</button>
+      </div>
+    }
+
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="flow">
+      <fieldset class="plans" [attr.aria-busy]="!plans.catalog()">
+        <legend class="sr-only">Plan</legend>
+        @if (!plans.catalog() && !plans.failed()) {
+          @for (n of [1, 2, 3]; track n) { <div class="plan skeleton" aria-hidden="true"></div> }
+        }
+        @for (p of plans.catalog(); track p.tier) {
+          <label class="plan" [class.selected]="form.controls.plan.value === p.tier" [class.recommended]="p.recommended" [attr.data-plan]="p.tier">
+            <input class="sr-only" type="radio" formControlName="plan" [value]="p.tier" />
+            <span class="plan-head">
+              <span class="plan-name">{{ p.name }}</span>
+              @if (p.recommended) { <span class="badge demo plain">Most popular</span> }
+              <mat-icon class="tick" aria-hidden="true">{{ form.controls.plan.value === p.tier ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+            </span>
+            <span class="price">
+              <span class="amount">{{ priceLabel(p.priceMonthlyUsd) }}</span>
+              @if (p.priceMonthlyUsd > 0) { <span class="per">per month</span> } @else { <span class="per">no card, no charge</span> }
+            </span>
+            <span class="tagline">{{ p.tagline }}</span>
+            <ul class="rights">
+              @for (r of rights; track r.key) {
+                <li [class.off]="!rightOn(r, p)">
+                  <mat-icon aria-hidden="true">{{ rightOn(r, p) ? 'check' : 'remove' }}</mat-icon>
+                  <span>{{ rightText(r, p) }}</span>
+                </li>
+              }
+            </ul>
+          </label>
+        }
+      </fieldset>
+
+      <p class="billing-note"><mat-icon aria-hidden="true">info</mat-icon>
+        <span><strong>Billing is simulated.</strong> This is a demo: prices are for show, nothing is charged and we never ask for a card number.</span></p>
+
+      <section class="card form-card" aria-labelledby="create-title">
+        <h2 id="create-title">Create your account</h2>
+        @if (selected(); as p) {
+          <p class="muted small chosen">You’re signing up for the <strong>{{ p.name }}</strong> plan ({{ priceLabel(p.priceMonthlyUsd) }}{{ p.priceMonthlyUsd ? ' per month, simulated' : '' }}).</p>
+        }
+
+        @if (error(); as message) {
+          <div class="alert bad" role="alert">{{ message }}</div>
+        }
+
+        <div class="two">
+          <mat-form-field appearance="outline">
+            <mat-label>Your name</mat-label>
+            <input matInput formControlName="displayName" autocomplete="name" maxlength="100" />
+            @if (fieldError('displayName'); as e) { <mat-error>{{ e }}</mat-error> }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Email</mat-label>
+            <input matInput type="email" formControlName="email" autocomplete="username" inputmode="email" spellcheck="false" />
+            @if (fieldError('email'); as e) { <mat-error>{{ e }}</mat-error> }
+          </mat-form-field>
+        </div>
+
+        <mat-form-field appearance="outline">
+          <mat-label>{{ paid() ? 'Business or organization name' : 'Business name (optional)' }}</mat-label>
+          <input matInput formControlName="organizationName" autocomplete="organization" maxlength="120" />
+          @if (fieldError('organizationName'); as e) { <mat-error>{{ e }}</mat-error> }
+        </mat-form-field>
+
+        <div class="two">
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Password</mat-label>
+            <input matInput [type]="showPassword() ? 'text' : 'password'" formControlName="password" autocomplete="new-password" />
+            <button mat-icon-button matSuffix type="button" (click)="showPassword.set(!showPassword())"
+                    [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'" [attr.aria-pressed]="showPassword()">
+              <mat-icon>{{ showPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+            </button>
+            <mat-hint>At least 8 characters, with a letter and a number.</mat-hint>
+            @if (fieldError('password'); as e) { <mat-error>{{ e }}</mat-error> }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>Time zone</mat-label>
+            <select matNativeControl formControlName="timeZone">
+              @for (z of zones; track z.value) { <option [value]="z.value">{{ z.label }}</option> }
+            </select>
+            <mat-hint>Scheduled posts are shown in this zone.</mat-hint>
+            @if (fieldError('timeZone'); as e) { <mat-error>{{ e }}</mat-error> }
+          </mat-form-field>
+        </div>
+
+        <label class="check"><input type="checkbox" formControlName="startWithSampleContent" />
+          <span>Start with sample content <span class="muted">(a labeled example coffee-shop workspace, so the calendar and charts aren’t empty)</span></span></label>
+
+        @if (paid()) {
+          <label class="check ack">
+            <input type="checkbox" formControlName="acknowledgeSimulatedBilling" />
+            <span>I understand this is a demo: the {{ selected()?.name }} plan costs nothing here and no payment details are collected.</span>
+          </label>
+          @if (form.controls.acknowledgeSimulatedBilling.touched && form.controls.acknowledgeSimulatedBilling.invalid) {
+            <span class="error-text">Please tick the box to continue.</span>
+          }
+        }
+
+        <button mat-flat-button type="submit" class="submit" [disabled]="busy() || (options() !== null && !options()!.registrationEnabled)">
+          @if (busy()) { <mat-spinner diameter="20" aria-label="Creating your account" /> }
+          {{ submitLabel() }}
+        </button>
+        <p class="muted small center">Already registered? <a routerLink="/login">Sign in</a></p>
+      </section>
+    </form>
+  </main>
+</div>

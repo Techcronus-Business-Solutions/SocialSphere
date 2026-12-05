@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/SocialSphere.Api/SocialSphere.Api.csproj" />
+  </Folder>
+</Solution>

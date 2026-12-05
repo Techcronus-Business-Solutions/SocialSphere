@@ -1,0 +1,488 @@
+<div class="page">
+  <app-studio-tabs />
+
+  @if (notice(); as n) { <div class="alert ok" role="status">{{ n }}</div> }
+
+  @if (loading()) {
+    <div class="state" role="status"><mat-spinner diameter="28" /><span class="muted">Loading the story…</span></div>
+  } @else if (loadError(); as e) {
+    <div class="alert bad" role="alert">
+      <span>{{ e }}</span>
+      <a class="btn" routerLink="/studio/story">Back to my stories</a>
+    </div>
+  } @else if (!editing()) {
+
+    <!-- ====================================================== brief + my stories -->
+    <p class="muted intro">Describe the story and who it is for. The AI writes the slides, vertical like an Instagram story, with polls and other stickers if you like. Then chat with it to change the story, or edit any slide yourself.</p>
+
+    <div class="layout">
+      <section class="card stack brief" [formGroup]="brief" aria-labelledby="brief-title">
+        <h2 id="brief-title">Story brief</h2>
+
+        <label class="field">
+          What is the story about?
+          <textarea formControlName="topic" rows="3" maxlength="300" placeholder="e.g. Our pumpkin spice latte is back for autumn"
+                    [class.invalid]="brief.controls.topic.touched && brief.controls.topic.invalid"></textarea>
+          @if (brief.controls.topic.touched && brief.controls.topic.invalid) { <span class="error-text">Tell the writer what the story is about (at least 3 characters).</span> }
+        </label>
+
+        <label class="field">
+          Who is it for? <span class="hint">Optional</span>
+          <input type="text" formControlName="audience" maxlength="200" placeholder="e.g. Coffee lovers in our neighbourhood" />
+        </label>
+
+        <div class="two">
+          <div class="field">
+            <span id="plat-label">Platform</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="plat-label">
+              @for (p of platforms; track p) {
+                <button type="button" role="radio" [class.active]="platform() === p" [attr.aria-checked]="platform() === p" (click)="brief.controls.platform.setValue(p)">
+                  <span class="platform-dot" [class]="p" aria-hidden="true">{{ p[0] }}</span> {{ p }}
+                </button>
+              }
+            </div>
+          </div>
+          <label class="field">
+            Tone
+            <select formControlName="tone">@for (t of tones; track t.value) { <option [value]="t.value">{{ t.label }}</option> }</select>
+          </label>
+        </div>
+
+        <div class="two">
+          <label class="field">
+            Call to action <span class="hint">Optional</span>
+            <input type="text" formControlName="callToAction" maxlength="120" placeholder="e.g. Come try one today" />
+          </label>
+          <label class="field">
+            Link <span class="hint">Optional, for a link sticker</span>
+            <input type="url" formControlName="link" maxlength="500" placeholder="https://example.com/menu" [class.invalid]="brief.controls.link.invalid" />
+            @if (brief.controls.link.invalid) { <span class="error-text">Use an address that starts with http:// or https://.</span> }
+          </label>
+        </div>
+
+        <div class="two">
+          <label class="field">
+            Slides
+            <select formControlName="slides">@for (n of slideCounts(); track n) { <option [ngValue]="n">{{ n }} slides</option> }</select>
+            <span class="hint small">Your {{ plans.current()?.name ?? '' }} plan allows up to {{ maxSlides() }} slides per story.</span>
+          </label>
+          <div class="stack checks">
+            <label class="check"><input type="checkbox" formControlName="stickers" /> Add interactive stickers</label>
+            <label class="check"><input type="checkbox" formControlName="includeEmojis" /> Use emojis</label>
+          </div>
+        </div>
+
+        @if (genError(); as e) { <div class="alert bad" role="alert">{{ e }}</div> }
+
+        <div class="row">
+          <button type="button" class="primary wide" (click)="generate()" [disabled]="generating()">
+            @if (generating()) { <mat-spinner diameter="18" /> Writing your story… } @else { <mat-icon aria-hidden="true">auto_awesome</mat-icon> Write my story }
+          </button>
+        </div>
+        <div class="row">
+          <button type="button" class="link" (click)="startBlank()" [disabled]="generating()"><mat-icon aria-hidden="true">add</mat-icon>Start from a blank story instead</button>
+        </div>
+      </section>
+
+      <section class="stack" aria-labelledby="mine-title">
+        <div class="row">
+          <h2 id="mine-title">My stories</h2>
+          <span class="spacer"></span>
+          @if (list(); as l) {
+            <span class="badge plain" [class.warn]="storyLimit() !== null && l.length >= storyLimit()!">{{ l.length }}@if (storyLimit() !== null) { of {{ storyLimit() }} }</span>
+          }
+        </div>
+        @if (listError(); as e) { <div class="alert bad" role="alert">{{ e }}</div> }
+        @if (list() === null) {
+          <div class="state" role="status"><mat-spinner diameter="24" /><span class="muted">Loading…</span></div>
+        } @else if (list()!.length === 0) {
+          <div class="empty">
+            <mat-icon aria-hidden="true">auto_stories</mat-icon>
+            <p><strong>No stories yet.</strong></p>
+            <p class="muted small">Write one from the brief. It opens here as vertical slides you can change by hand or by chatting with the AI.</p>
+          </div>
+        } @else {
+          <div class="stories">
+            @for (s of list(); track s.id) {
+              <article class="story-card">
+                <a class="thumb-link" [routerLink]="['/studio/story', s.id]" [attr.aria-label]="'Open ' + s.title">
+                  <div class="thumb">
+                    @if (s.firstSlide; as fs) { <app-story-slide [slide]="fs" /> }
+                  </div>
+                </a>
+                <div class="meta">
+                  <a class="s-title" [routerLink]="['/studio/story', s.id]">{{ s.title }}</a>
+                  <div class="row small muted">
+                    <span class="platform-dot" [class]="s.platform" aria-hidden="true">{{ s.platform[0] }}</span>
+                    <span>{{ s.slideCount }} {{ s.slideCount === 1 ? 'slide' : 'slides' }}</span>
+                    <span>· {{ s.updatedAtUtc | date: 'mediumDate' }}</span>
+                  </div>
+                  <div class="row">
+                    @if (s.isSample) { <span class="badge demo plain">Sample</span> }
+                    @else if (s.source === 'OpenAI') { <span class="badge ok plain">OpenAI</span> }
+                    @else if (s.source === 'DemoFallback') { <span class="badge demo plain">Demo content</span> }
+                  </div>
+                  <div class="row actions">
+                    @if (confirmDeleteId() === s.id) {
+                      <span class="small">Delete it?</span>
+                      <button type="button" class="danger" (click)="deleteFromList(s)" [disabled]="listBusy() === s.id">Yes</button>
+                      <button type="button" (click)="confirmDeleteId.set(null)">No</button>
+                    } @else {
+                      <a class="btn" [routerLink]="['/studio/story', s.id]">Open</a>
+                      <button type="button" (click)="duplicateFromList(s)" [disabled]="listBusy() === s.id" [attr.aria-label]="'Duplicate ' + s.title"><mat-icon aria-hidden="true">content_copy</mat-icon></button>
+                      <button type="button" class="danger" (click)="confirmDeleteId.set(s.id)" [attr.aria-label]="'Delete ' + s.title"><mat-icon aria-hidden="true">delete</mat-icon></button>
+                    }
+                  </div>
+                </div>
+              </article>
+            }
+          </div>
+        }
+      </section>
+    </div>
+
+  } @else {
+
+    <!-- ====================================================== the editor -->
+    <header class="bar card">
+      <button type="button" class="back" (click)="backToList()"><mat-icon aria-hidden="true">arrow_back</mat-icon>My stories</button>
+      <input type="text" class="title-input" [value]="title()" (input)="title.set(str($event))" maxlength="120" aria-label="Story title" placeholder="Name your story" />
+      <span class="spacer"></span>
+      @if (isSample()) { <span class="badge demo plain">Sample</span> }
+      @else if (sourceLabel(); as s) { <span class="badge plain" [class.ok]="source() === 'OpenAI'" [class.demo]="source() !== 'OpenAI'">{{ s }}</span> }
+      @if (dirty()) { <span class="badge warn plain">Unsaved changes</span> }
+      <button type="button" (click)="undo()" [disabled]="!canUndo()" aria-label="Undo"><mat-icon aria-hidden="true">undo</mat-icon>Undo</button>
+      <button type="button" class="primary" (click)="save()" [disabled]="saving() || !dirty() || problems().length > 0">
+        <mat-icon aria-hidden="true">save</mat-icon>{{ saving() ? 'Saving…' : id() ? 'Save changes' : 'Save story' }}
+      </button>
+    </header>
+
+    @if (writer(); as w) {
+      @if (w.notice) { <div class="alert" [class.warn]="w.source !== 'OpenAI'" [class.info]="w.source === 'OpenAI'" role="status"><span>{{ w.label }}. {{ w.notice }}</span></div> }
+      @else { <div class="alert info small" role="status">{{ w.label }}.</div> }
+    }
+    @if (saveError(); as e) {
+      <div class="alert bad" role="alert"><span>{{ e }}</span>@if (saveLimit()) { <a class="btn" routerLink="/settings/plan">See plans</a> }</div>
+    }
+    @if (dirty() && problems().length) {
+      <div class="alert bad small" role="alert"><ul>@for (p of problems(); track p) { <li>{{ p }}</li> }</ul></div>
+    }
+
+    <p class="alert info small note" role="note">
+      Stickers (polls, quizzes, question boxes, sliders, links) are for planning inside SocialSphere. Stories are saved here as drafts: publishing stories isn’t part of this version, and Instagram’s API can’t publish those stickers at all.
+    </p>
+
+    <div class="work">
+      <!-- ---------- slide strip ---------- -->
+      <nav class="strip" aria-label="Slides">
+        @for (s of slides(); track s.id; let i = $index) {
+          <button type="button" class="strip-item" [class.active]="i === index()" [attr.aria-current]="i === index() ? 'true' : null" [attr.aria-label]="'Slide ' + (i + 1) + (changedMarks().has(s.id) ? ', changed by the AI' : '')" (click)="goTo(i)">
+            <app-story-slide [slide]="s" />
+            <span class="n">{{ i + 1 }}</span>
+            @if (changedMarks().has(s.id)) { <span class="changed" title="Changed by the AI"></span> }
+          </button>
+        }
+        <button type="button" class="strip-add" (click)="addSlide()" [disabled]="!canAddSlide()" [title]="canAddSlide() ? 'Add a slide after this one' : 'Your plan allows up to ' + maxSlides() + ' slides per story'">
+          <mat-icon aria-hidden="true">add</mat-icon><span>Slide</span>
+        </button>
+        <span class="small muted count">{{ slides().length }} / {{ maxSlides() }}</span>
+      </nav>
+
+      <!-- ---------- the slide ---------- -->
+      <section class="stage" aria-label="Slide editor">
+        <div class="toolbar">
+          <button type="button" (click)="addText()" [disabled]="elementCount() >= limits.elementsPerSlide"><mat-icon aria-hidden="true">title</mat-icon>Text</button>
+          <div class="menu-wrap">
+            <button type="button" (click)="stickerMenu.set(!stickerMenu())" [attr.aria-expanded]="stickerMenu()" aria-haspopup="menu" [disabled]="!stickerAllowed()">
+              <mat-icon aria-hidden="true">emoji_emotions</mat-icon>Sticker<mat-icon aria-hidden="true" class="caret">expand_more</mat-icon>
+            </button>
+            @if (stickerMenu()) {
+              <div class="menu" role="menu">
+                @for (k of stickerKinds; track k.kind) {
+                  <button type="button" role="menuitem" (click)="addSticker(k.kind)"><mat-icon aria-hidden="true">{{ k.icon }}</mat-icon><span><strong>{{ k.label }}</strong><small>{{ k.hint }}</small></span></button>
+                }
+              </div>
+            }
+          </div>
+          <label class="check small guides"><input type="checkbox" [checked]="guides()" (change)="guides.set(!guides())" /> Safe zone</label>
+        </div>
+        @if (!stickerAllowed()) {
+          <p class="small muted">{{ stickerCount() >= limits.stickersPerSlide ? 'A slide holds up to ' + limits.stickersPerSlide + ' stickers.' : 'A slide holds up to ' + limits.elementsPerSlide + ' items.' }}</p>
+        }
+
+        <div class="canvas">
+          @if (current(); as slide) {
+            <app-story-slide [slide]="slide" [editable]="true" [selectedId]="selectedId()" [playVideo]="true" [guides]="guides()"
+                             (select)="selectedId.set($event)" (change)="onGesture($event)" (remove)="removeElement($event)" />
+          }
+        </div>
+        <p class="small muted hint-line">Click an item to select it. Drag to move, drag the round handle to resize, or use the arrow keys.</p>
+        @if (current()?.imageIdea; as idea) {
+          <p class="idea small"><mat-icon aria-hidden="true">image</mat-icon><span><strong>Picture idea:</strong> {{ idea }}</span></p>
+        }
+      </section>
+
+      <!-- ---------- side panel ---------- -->
+      <aside class="side card">
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" id="tab-edit" [attr.aria-selected]="panel() === 'edit'" [class.active]="panel() === 'edit'" (click)="panel.set('edit')"><mat-icon aria-hidden="true">tune</mat-icon>Edit</button>
+          <button type="button" role="tab" id="tab-ai" [attr.aria-selected]="panel() === 'ai'" [class.active]="panel() === 'ai'" (click)="panel.set('ai')"><mat-icon aria-hidden="true">auto_awesome</mat-icon>AI chat</button>
+        </div>
+
+        @if (panel() === 'edit') {
+          <div class="stack panel" role="tabpanel" aria-labelledby="tab-edit">
+
+            <!-- ====== selected item ====== -->
+            @if (selected(); as e) {
+              <section class="stack inspector" aria-label="Selected item">
+                <div class="row">
+                  <h3>{{ e.type === 'text' ? 'Text' : (selectedLabel().split(':')[0]) }}</h3>
+                  <span class="spacer"></span>
+                  <button type="button" class="danger" (click)="removeElement(e.id)"><mat-icon aria-hidden="true">delete</mat-icon>Remove</button>
+                </div>
+
+                @if (e.type === 'text') {
+                  <label class="field">Words
+                    <textarea rows="3" [value]="e.text ?? ''" (input)="edit(e.id, { text: str($event) })" [attr.maxlength]="limits.text"></textarea>
+                  </label>
+                  <label class="field">Size
+                    <input type="range" min="2" max="20" step="0.5" [value]="pct(e.fontSize, 1)" (input)="edit(e.id, { fontSize: num($event) / 100 })" aria-label="Text size" />
+                  </label>
+                  <div class="field">
+                    <span id="col-label">Colour</span>
+                    <div class="swatches" role="group" aria-labelledby="col-label">
+                      @for (c of colors; track c) {
+                        <button type="button" class="swatch" [style.background]="c" [class.on]="e.color === c" (click)="choose(e.id, { color: c })" [attr.aria-label]="'Colour ' + c" [attr.aria-pressed]="e.color === c"></button>
+                      }
+                      <input type="color" [value]="e.color ?? '#ffffff'" (input)="edit(e.id, { color: str($event) })" aria-label="Pick another colour" />
+                    </div>
+                  </div>
+                  <div class="two">
+                    <div class="field">
+                      <span id="al-label">Align</span>
+                      <div class="segmented small" role="group" aria-labelledby="al-label">
+                        @for (a of aligns; track a) {
+                          <button type="button" [class.active]="e.align === a" [attr.aria-pressed]="e.align === a" (click)="choose(e.id, { align: a })" [attr.aria-label]="'Align ' + a"><mat-icon aria-hidden="true">format_align_{{ a }}</mat-icon></button>
+                        }
+                      </div>
+                    </div>
+                    <div class="field">
+                      <span id="wt-label">Weight</span>
+                      <div class="segmented small" role="group" aria-labelledby="wt-label">
+                        <button type="button" [class.active]="(e.weight ?? 700) < 700" [attr.aria-pressed]="(e.weight ?? 700) < 700" (click)="choose(e.id, { weight: 500 })">Normal</button>
+                        <button type="button" [class.active]="(e.weight ?? 700) >= 700" [attr.aria-pressed]="(e.weight ?? 700) >= 700" (click)="choose(e.id, { weight: 800 })"><b>Bold</b></button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="field">
+                    <span id="st-label">Style</span>
+                    <div class="segmented small wrap" role="group" aria-labelledby="st-label">
+                      @for (s of textStyles; track s.value) {
+                        <button type="button" [class.active]="(e.style ?? 'plain') === s.value" [attr.aria-pressed]="(e.style ?? 'plain') === s.value" (click)="choose(e.id, { style: s.value })">{{ s.label }}</button>
+                      }
+                    </div>
+                  </div>
+                } @else {
+                  @switch (e.kind) {
+                    @case ('poll') {
+                      <label class="field">Question<input type="text" [value]="e.question ?? ''" (input)="edit(e.id, { question: str($event) })" [attr.maxlength]="limits.question" /></label>
+                      <div class="two">
+                        <label class="field">Answer 1<input type="text" [value]="e.options?.[0] ?? ''" (input)="setOption(e, 0, str($event))" [attr.maxlength]="limits.option" /></label>
+                        <label class="field">Answer 2<input type="text" [value]="e.options?.[1] ?? ''" (input)="setOption(e, 1, str($event))" [attr.maxlength]="limits.option" /></label>
+                      </div>
+                    }
+                    @case ('quiz') {
+                      <label class="field">Question<input type="text" [value]="e.question ?? ''" (input)="edit(e.id, { question: str($event) })" [attr.maxlength]="limits.question" /></label>
+                      <fieldset class="options">
+                        <legend>Answers <span class="hint">Choose the right one</span></legend>
+                        @for (o of e.options ?? []; track $index) {
+                          <div class="opt-row">
+                            <input type="radio" name="right" [checked]="e.correctIndex === $index" (change)="choose(e.id, { correctIndex: $index })" [attr.aria-label]="'Answer ' + ($index + 1) + ' is the right one'" />
+                            <input type="text" [value]="o" (input)="setOption(e, $index, str($event))" [attr.maxlength]="limits.option" [attr.aria-label]="'Answer ' + ($index + 1)" />
+                            <button type="button" (click)="removeOption(e, $index)" [disabled]="(e.options?.length ?? 0) <= 2" [attr.aria-label]="'Remove answer ' + ($index + 1)"><mat-icon aria-hidden="true">close</mat-icon></button>
+                          </div>
+                        }
+                        <button type="button" (click)="addOption(e)" [disabled]="(e.options?.length ?? 0) >= 4"><mat-icon aria-hidden="true">add</mat-icon>Add an answer</button>
+                      </fieldset>
+                    }
+                    @case ('question') {
+                      <label class="field">Prompt<input type="text" [value]="e.question ?? ''" (input)="edit(e.id, { question: str($event) })" [attr.maxlength]="limits.question" /></label>
+                    }
+                    @case ('slider') {
+                      <label class="field">Question<input type="text" [value]="e.question ?? ''" (input)="edit(e.id, { question: str($event) })" [attr.maxlength]="limits.question" /></label>
+                      <label class="field">Emoji<input type="text" class="emoji" [value]="e.emoji ?? ''" (input)="edit(e.id, { emoji: str($event) })" maxlength="8" /></label>
+                    }
+                    @case ('link') {
+                      <label class="field">Button text<input type="text" [value]="e.label ?? ''" (input)="edit(e.id, { label: str($event) })" [attr.maxlength]="limits.label" /></label>
+                      <label class="field">Web address
+                        <input type="url" [value]="e.url ?? ''" (input)="edit(e.id, { url: str($event) })" [attr.maxlength]="limits.url" placeholder="https://example.com" [class.invalid]="!!linkProblem(e)" />
+                        @if (linkProblem(e); as p) { <span class="error-text">{{ p }}</span> }
+                      </label>
+                    }
+                  }
+                  <p class="small muted">Shown in planning only: nobody can tap it here, and Instagram’s API can’t publish this sticker.</p>
+                }
+
+                <details class="pos">
+                  <summary>Position and size</summary>
+                  <div class="stack">
+                    <label class="field">Across <input type="range" min="0" max="100" step="1" [value]="pct(e.x)" (input)="x(e, num($event))" aria-label="Distance from the left edge" /></label>
+                    <label class="field">Down <input type="range" min="0" max="98" step="1" [value]="pct(e.y)" (input)="y(e, num($event))" aria-label="Distance from the top" /></label>
+                    <label class="field">Width <input type="range" min="10" max="100" step="1" [value]="pct(e.w)" (input)="w(e, num($event))" aria-label="Width" /></label>
+                  </div>
+                </details>
+              </section>
+            } @else {
+              <p class="muted small hint-box"><mat-icon aria-hidden="true">touch_app</mat-icon><span>Select text or a sticker on the slide to edit it. Or change this slide’s background below.</span></p>
+            }
+
+            <!-- ====== slide ====== -->
+            @if (current(); as slide) {
+              <section class="stack bgbox" aria-label="Slide background">
+                <h3>Slide {{ index() + 1 }} background</h3>
+                <div class="segmented small wrap" role="tablist" aria-label="Background type">
+                  @for (t of bgTabs; track t.v) {
+                    <button type="button" role="tab" [attr.aria-selected]="bgTab() === t.v" [class.active]="bgTab() === t.v" (click)="setBgTab(t.v)">{{ t.l }}</button>
+                  }
+                </div>
+
+                @switch (bgTab()) {
+                  @case ('gradient') {
+                    <div class="themes" role="group" aria-label="Colour themes">
+                      @for (t of themes; track t.name) {
+                        <button type="button" class="theme" [class.on]="slide.background.theme === t.name && slide.background.type === 'gradient'" (click)="applyTheme(t.name)"
+                                [style.background]="'linear-gradient(' + t.angle + 'deg,' + t.from + ',' + t.to + ')'" [attr.aria-label]="t.label + ' theme'" [attr.aria-pressed]="slide.background.theme === t.name" [title]="t.label"></button>
+                      }
+                    </div>
+                    <div class="two">
+                      <label class="field">From <input type="color" [value]="slide.background.from ?? '#7c3aed'" (input)="patchBackground({ type: 'gradient', from: str($event), theme: null }, false)" /></label>
+                      <label class="field">To <input type="color" [value]="slide.background.to ?? '#db2777'" (input)="patchBackground({ type: 'gradient', to: str($event), theme: null }, false)" /></label>
+                    </div>
+                    <label class="field">Angle <input type="range" min="0" max="360" step="5" [value]="slide.background.angle ?? 160" (input)="patchBackground({ angle: num($event), theme: null }, false)" aria-label="Gradient angle" /></label>
+                  }
+                  @case ('color') {
+                    <label class="field">Colour <input type="color" [value]="slide.background.color ?? '#7c3aed'" (input)="patchBackground({ type: 'color', color: str($event), theme: null }, false)" /></label>
+                  }
+                  @case ('image') {
+                    <div class="mediabox">
+                      @if (hasMediaFor('image')) { <p class="small">This slide uses your picture.</p> }
+                      <div class="row">
+                        <button type="button" (click)="bgPicture.click()" [disabled]="mediaBusy()"><mat-icon aria-hidden="true">add_photo_alternate</mat-icon>{{ hasMediaFor('image') ? 'Replace picture' : 'Upload a picture' }}</button>
+                        @if (hasMediaFor('image')) { <button type="button" class="danger" (click)="removeBackgroundMedia()" [disabled]="mediaBusy()"><mat-icon aria-hidden="true">delete</mat-icon>Remove</button> }
+                      </div>
+                      <span class="small muted">JPEG, PNG or WebP, up to 8 MB. Instagram stories are 9:16, so a tall picture fits best.</span>
+                      @if (hasMediaFor('image')) {
+                        <label class="field">Darken <input type="range" min="0" max="70" step="5" [value]="pct(slide.background.dim)" (input)="patchBackground({ dim: num($event) / 100 }, false)" aria-label="Darken the picture" /></label>
+                      }
+                    </div>
+                  }
+                  @case ('video') {
+                    <div class="mediabox">
+                      @if (hasMediaFor('video')) { <p class="small">This slide plays your video, muted and looping.</p> }
+                      <div class="row">
+                        <button type="button" (click)="bgVideo.click()" [disabled]="mediaBusy()"><mat-icon aria-hidden="true">video_call</mat-icon>{{ hasMediaFor('video') ? 'Replace video' : 'Upload a video' }}</button>
+                        @if (hasMediaFor('video')) { <button type="button" class="danger" (click)="removeBackgroundMedia()" [disabled]="mediaBusy()"><mat-icon aria-hidden="true">delete</mat-icon>Remove</button> }
+                      </div>
+                      <span class="small muted">MP4 or MOV, up to {{ plans.maxVideoMb() }} MB on your {{ plans.current()?.name ?? '' }} plan. Vertical 9:16 and 3 to 60 seconds suits Instagram.</span>
+                      @if (hasMediaFor('video')) {
+                        <label class="field">Darken <input type="range" min="0" max="70" step="5" [value]="pct(slide.background.dim)" (input)="patchBackground({ dim: num($event) / 100 }, false)" aria-label="Darken the video" /></label>
+                      }
+                    </div>
+                  }
+                }
+                <input #bgPicture type="file" class="visually-hidden" accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-hidden="true" (change)="chooseBackgroundPicture(bgPicture)" />
+                <input #bgVideo type="file" class="visually-hidden" accept="video/mp4,video/quicktime,.mp4,.mov" tabindex="-1" aria-hidden="true" (change)="chooseBackgroundVideo(bgVideo)" />
+                @if (mediaBusy()) { <div class="row small" role="status"><mat-spinner diameter="16" /><span class="muted">Uploading…</span></div> }
+                @if (mediaError(); as m) { <div class="alert warn small" role="status">{{ m }}</div> }
+              </section>
+
+              <section class="stack" aria-label="Slide actions">
+                <h3>Slide {{ index() + 1 }} of {{ slides().length }}</h3>
+                <div class="row">
+                  <button type="button" (click)="moveSlide(-1)" [disabled]="index() === 0" aria-label="Move slide earlier"><mat-icon aria-hidden="true">arrow_upward</mat-icon>Earlier</button>
+                  <button type="button" (click)="moveSlide(1)" [disabled]="index() >= slides().length - 1" aria-label="Move slide later"><mat-icon aria-hidden="true">arrow_downward</mat-icon>Later</button>
+                  <button type="button" (click)="duplicateSlide()" [disabled]="!canAddSlide()"><mat-icon aria-hidden="true">content_copy</mat-icon>Duplicate</button>
+                  <button type="button" class="danger" (click)="deleteSlide()" [disabled]="slides().length <= 1"><mat-icon aria-hidden="true">delete</mat-icon>Delete</button>
+                </div>
+              </section>
+            }
+
+            <section class="stack" aria-label="Story details">
+              <details>
+                <summary>Story brief (used by the AI)</summary>
+                <div class="stack" [formGroup]="brief">
+                  <label class="field">Topic<input type="text" formControlName="topic" maxlength="300" /></label>
+                  <label class="field">Audience<input type="text" formControlName="audience" maxlength="200" /></label>
+                  <div class="two">
+                    <label class="field">Tone<select formControlName="tone">@for (t of tones; track t.value) { <option [value]="t.value">{{ t.label }}</option> }</select></label>
+                    <label class="field">Platform<select formControlName="platform">@for (p of platforms; track p) { <option [value]="p">{{ p }}</option> }</select></label>
+                  </div>
+                  <label class="field">Link for link stickers<input type="url" formControlName="link" maxlength="500" placeholder="https://example.com/menu" /></label>
+                  <label class="field">Call to action<input type="text" formControlName="callToAction" maxlength="120" /></label>
+                  <label class="check"><input type="checkbox" formControlName="includeEmojis" /> Use emojis</label>
+                </div>
+              </details>
+            </section>
+
+            <section class="stack">
+              <div class="row">
+                @if (id()) {
+                  <button type="button" (click)="duplicate()" [disabled]="saving() || working()"><mat-icon aria-hidden="true">content_copy</mat-icon>Duplicate story</button>
+                  <span class="spacer"></span>
+                  @if (!confirmDelete()) {
+                    <button type="button" class="danger" (click)="confirmDelete.set(true)" [disabled]="saving() || working()"><mat-icon aria-hidden="true">delete</mat-icon>Delete story</button>
+                  } @else {
+                    <span class="small">Delete this story?</span>
+                    <button type="button" class="danger" (click)="remove()" [disabled]="working()">Yes, delete</button>
+                    <button type="button" (click)="confirmDelete.set(false)" [disabled]="working()">Cancel</button>
+                  }
+                }
+                @if (dirty()) { <button type="button" (click)="discard()" [disabled]="saving() || working()">{{ id() ? 'Discard changes' : 'Discard' }}</button> }
+                <button type="button" (click)="writeAgain()" [disabled]="generating() || !brief.controls.topic.valid"><mat-icon aria-hidden="true">refresh</mat-icon>{{ generating() ? 'Writing…' : 'Write it again' }}</button>
+              </div>
+            </section>
+          </div>
+        } @else {
+          <!-- ====== AI chat ====== -->
+          <div class="stack panel chat" role="tabpanel" aria-labelledby="tab-ai">
+            <p class="muted small">Tell the AI what to change in plain words. It changes the slides, keeps what you arranged, and you can Undo.</p>
+            <div class="row scope">
+              <span class="small" id="scope-label">Change</span>
+              <div class="segmented small" role="radiogroup" aria-labelledby="scope-label">
+                <button type="button" role="radio" [class.active]="scope() === 'slide'" [attr.aria-checked]="scope() === 'slide'" (click)="scope.set('slide')">Slide {{ index() + 1 }}</button>
+                <button type="button" role="radio" [class.active]="scope() === 'story'" [attr.aria-checked]="scope() === 'story'" (click)="scope.set('story')">Whole story</button>
+              </div>
+            </div>
+
+            <div class="log" aria-live="polite" aria-label="Chat with the AI">
+              @if (messages().length === 0) {
+                <div class="chips" role="group" aria-label="Ideas to try">
+                  @for (s of suggestions; track s) { <button type="button" class="pill" (click)="ask(s)" [disabled]="thinking()">{{ s }}</button> }
+                </div>
+              }
+              @for (m of messages(); track $index) {
+                <div class="msg" [class.you]="m.who === 'you'" [class.failed]="m.failed">
+                  <p>{{ m.text }}</p>
+                  @if (m.who === 'ai' && m.label) { <span class="from small" [class.demo]="m.source !== 'OpenAI'">{{ m.label }}</span> }
+                  @if (m.notice) { <span class="small notice">{{ m.notice }}</span> }
+                </div>
+              }
+              @if (thinking()) { <div class="msg"><mat-spinner diameter="16" /> <span class="muted small">Working on it…</span></div> }
+            </div>
+
+            <div class="compose">
+              <textarea [formControl]="chatInput" rows="2" maxlength="300" placeholder="e.g. Make slide 2 funnier, or add a poll to slide 3" aria-label="What should change?" (keydown)="chatKey($event)"></textarea>
+              <button type="button" class="primary" (click)="ask()" [disabled]="thinking() || !chatInput.value.trim()" aria-label="Send"><mat-icon aria-hidden="true">send</mat-icon></button>
+            </div>
+            @if (messages().length) {
+              <div class="chips" role="group" aria-label="More ideas to try">
+                @for (s of suggestions; track s) { <button type="button" class="pill" (click)="ask(s)" [disabled]="thinking()">{{ s }}</button> }
+              </div>
+            }
+            <p class="small muted">Without an OpenAI key the built-in demo writer answers. It understands simple requests like “make it shorter”, “add a poll to slide 2” or “use the ocean colours”, and says when it can’t.</p>
+          </div>
+        }
+      </aside>
+    </div>
+  }
+</div>

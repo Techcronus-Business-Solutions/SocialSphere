@@ -1,0 +1,82 @@
+:host { display: block; min-height: 100vh; background: var(--bg); }
+
+.login { display: grid; grid-template-columns: minmax(340px, 5fr) 6fr; min-height: 100vh; }
+
+/* ---------- brand panel ---------- */
+.brand-panel {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
+  padding: 40px 48px;
+  color: #fff;
+  background:
+    radial-gradient(620px 420px at 100% 100%, rgba(253, 105, 6, 0.40), transparent 65%),
+    radial-gradient(760px 480px at 0% 100%, rgba(239, 7, 105, 0.38), transparent 62%),
+    linear-gradient(155deg, #2a0160 0%, #44018a 48%, #6b05e4 100%);
+}
+.brand { display: flex; align-items: flex-start; gap: 10px; }
+/* The logo's own dark purple text needs a light background, so on the dark panel it sits on a white card. */
+.logo-card { display: inline-flex; align-items: flex-start; gap: 8px; background: #fff; border-radius: 16px; padding: 12px 14px 12px 18px; box-shadow: 0 8px 28px rgba(20, 0, 60, 0.35); }
+.logo-card .ai { margin-top: 2px; }
+.logo-img { display: block; width: 210px; height: auto; }
+.ai {
+  font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; padding: 2px 6px; border-radius: 6px;
+  background: var(--demo-bg); color: var(--demo);
+}
+
+.pitch { display: grid; gap: 24px; max-width: 460px; }
+.pitch h2 { font-size: 2rem; line-height: 1.2; font-weight: 650; }
+.pitch ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.pitch li { display: grid; grid-template-columns: 24px 1fr; gap: 12px; align-items: start; line-height: 1.4; color: rgba(255, 255, 255, 0.92); }
+.pitch mat-icon { color: #fff; opacity: 0.9; }
+.foot { font-size: 0.85rem; color: rgba(255, 255, 255, 0.78); }
+
+/* ---------- form ---------- */
+.form-panel { display: grid; place-items: center; padding: 32px 24px; }
+.form-card {
+  width: 100%; max-width: 420px; display: grid; gap: 14px;
+  h1 { font-size: 1.6rem; }
+}
+.lead { margin-top: -6px; }
+.mobile-brand { display: none; align-items: flex-start; gap: 8px; margin-bottom: 8px; .logo-img { width: 190px; } }
+
+form { display: grid; gap: 4px; }
+mat-form-field { width: 100%; }
+
+.alert { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+.demo-btn.mat-mdc-unelevated-button {
+  height: auto; min-height: 56px; padding: 10px 16px; justify-content: flex-start; gap: 12px;
+  background: var(--demo-bg); color: #44018a; border: 1px solid #dccbfb; border-radius: 12px; background-image: none;
+  text-align: left;
+  &:hover:not(:disabled) { background: #ead9ff; }
+  mat-icon { color: var(--demo); flex: none; }
+}
+.demo-text { display: grid; line-height: 1.3; letter-spacing: normal; }
+.demo-text strong { font-size: 0.95rem; }
+.demo-text small { font-size: 0.8rem; font-weight: 400; opacity: 0.85; }
+
+.or {
+  display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 0.82rem; margin: 2px 0;
+  &::before, &::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+}
+
+.signup.mat-mdc-outlined-button {
+  height: auto; min-height: 54px; padding: 10px 16px; justify-content: flex-start; gap: 12px; border-radius: 12px; text-align: left;
+  mat-icon { flex: none; }
+}
+.signup-text { display: grid; line-height: 1.3; letter-spacing: normal; }
+.signup-text strong { font-size: 0.95rem; }
+.signup-text small { font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+
+.submit.mat-mdc-unelevated-button { height: 48px; border-radius: 10px; font-size: 0.95rem; gap: 8px; }
+
+@media (max-width: 859.98px) {
+  .login { grid-template-columns: 1fr; }
+  .brand-panel { display: none; }
+  .mobile-brand { display: flex; }
+  .form-panel { padding: 24px 16px; align-items: start; padding-top: 48px; }
+}
+
+.submit mat-spinner {
+  --mat-progress-spinner-active-indicator-color: #fff;
+  --mdc-circular-progress-active-indicator-color: #fff;
+}

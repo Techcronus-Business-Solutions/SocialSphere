@@ -1,0 +1,195 @@
+<div class="page">
+  <app-studio-tabs />
+  <div class="page-head">
+    <p class="muted">Describe the post and who it is for. The studio writes a few different ideas to pick from, and you can save, edit or rewrite any of them.</p>
+  </div>
+
+  @if (studio.prefilledFrom(); as from) {
+    <div class="alert info" role="status">
+      <strong>Started from a {{ from }} suggestion</strong>
+      <span>The topic, platform and goal are filled in from the advice. Check the brief, change anything you like, then generate ideas.</span>
+      <div class="row"><button type="button" class="link" (click)="studio.prefilledFrom.set(null)">Dismiss</button></div>
+    </div>
+  }
+
+  <div class="layout">
+    <!-- ================= Brief ================= -->
+    <section class="card stack brief" aria-labelledby="brief-title">
+      <h2 id="brief-title">Campaign brief</h2>
+
+      <!-- Campaign picker -->
+      <div class="campaign stack">
+        <label class="field">
+          Campaign <span class="hint">Optional. Pick one to fill in the brief, or save this brief as a new campaign.</span>
+          <select [value]="studio.campaignId() ?? ''" (change)="chooseCampaign($any($event.target).value)" [disabled]="campaignBusy()">
+            <option value="">No campaign (one-off post)</option>
+            @for (c of campaigns(); track c.id) {
+              <option [value]="c.id" [selected]="c.id === studio.campaignId()">{{ c.name }}{{ c.isSample ? ' (sample)' : '' }}</option>
+            }
+          </select>
+        </label>
+
+        @if (selected(); as c) {
+          <div class="row camp-actions">
+            <span class="small muted">{{ c.postCount }} {{ c.postCount === 1 ? 'post' : 'posts' }} · {{ c.draftCount }} {{ c.draftCount === 1 ? 'draft' : 'drafts' }}</span>
+            <span class="spacer"></span>
+            @if (!confirmDelete()) {
+              <button type="button" class="link" (click)="updateCampaign()" [disabled]="campaignBusy()">Update from this brief</button>
+              <button type="button" class="link danger" (click)="confirmDelete.set(true)" [disabled]="campaignBusy()">Delete</button>
+            } @else {
+              <span class="small">Delete “{{ c.name }}”? Its posts are kept.</span>
+              <button type="button" class="danger" (click)="deleteCampaign()" [disabled]="campaignBusy()">Yes, delete</button>
+              <button type="button" (click)="confirmDelete.set(false)" [disabled]="campaignBusy()">Cancel</button>
+            }
+          </div>
+        } @else if (!naming()) {
+          <div class="row">
+            <button type="button" class="link" (click)="startNaming()" [disabled]="campaignBusy()"><mat-icon aria-hidden="true">add</mat-icon>Save this brief as a campaign</button>
+          </div>
+        } @else {
+          <div class="naming">
+            <label class="field">
+              Campaign name
+              <input type="text" [formControl]="campaignName" placeholder="e.g. Autumn menu launch" maxlength="120" (keydown.enter)="$event.preventDefault(); saveNewCampaign()"
+                     [class.invalid]="campaignName.touched && campaignName.invalid" />
+              @if (campaignName.touched && campaignName.invalid) { <span class="error-text">Give it a name of at least 3 characters.</span> }
+            </label>
+            <div class="row">
+              <button type="button" class="primary" (click)="saveNewCampaign()" [disabled]="campaignBusy()">{{ campaignBusy() ? 'Saving…' : 'Save campaign' }}</button>
+              <button type="button" (click)="naming.set(false)" [disabled]="campaignBusy()">Cancel</button>
+            </div>
+          </div>
+        }
+
+        @if (campaignError(); as e) { <div class="alert bad small" role="alert">{{ e }}</div> }
+        @if (campaignNotice(); as n) { <div class="alert ok small" role="status">{{ n }}</div> }
+      </div>
+
+      <hr />
+
+      <form class="stack" [formGroup]="form" (ngSubmit)="generate()">
+        <label class="field">
+          What is the post about?
+          <input type="text" formControlName="topic" placeholder="e.g. Our new pumpkin spice croissants, 20% off this weekend" maxlength="300"
+                 [class.invalid]="form.controls.topic.touched && form.controls.topic.invalid" />
+          @if (form.controls.topic.touched && form.controls.topic.invalid) { <span class="error-text">Describe the post in at least 3 characters.</span> }
+        </label>
+
+        <label class="field">
+          Who is it for?
+          <input type="text" formControlName="audience" placeholder="e.g. Busy parents in the neighborhood" maxlength="200"
+                 [class.invalid]="form.controls.audience.touched && form.controls.audience.invalid" />
+          @if (form.controls.audience.touched && form.controls.audience.invalid) { <span class="error-text">Describe your audience in at least 3 characters.</span> }
+        </label>
+
+        <div class="two">
+          <div class="field">
+            <span id="platform-label">Platform</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="platform-label">
+              @for (p of platforms; track p) {
+                <button type="button" role="radio" [class.active]="platform() === p" [attr.aria-checked]="platform() === p" (click)="form.controls.platform.setValue(p)">
+                  <span class="platform-dot" [class]="p" aria-hidden="true">{{ p[0] }}</span> {{ p }}
+                </button>
+              }
+            </div>
+          </div>
+          <label class="field">
+            Tone
+            <select formControlName="tone">
+              @for (t of tones; track t.value) { <option [value]="t.value">{{ t.label }}</option> }
+            </select>
+          </label>
+        </div>
+
+        <label class="field">
+          Goal <span class="hint">Optional. What should this post achieve?</span>
+          <textarea formControlName="objective" rows="2" maxlength="1000" placeholder="e.g. Get people to try the new menu this weekend"></textarea>
+        </label>
+
+        <div class="two">
+          <label class="field">
+            Call to action <span class="hint">Optional. Used exactly as written.</span>
+            <input type="text" formControlName="callToAction" placeholder="e.g. Order ahead online" maxlength="120" />
+          </label>
+          <label class="field">
+            Link <span class="hint">{{ platform() === 'Instagram' ? 'Optional. Instagram captions can’t hold clickable links, so the post will point to your bio.' : 'Optional. Facebook shows a clickable link.' }}</span>
+            <input type="url" formControlName="link" placeholder="https://" [class.invalid]="form.controls.link.touched && form.controls.link.invalid" />
+            @if (form.controls.link.touched && form.controls.link.invalid) { <span class="error-text">Start the link with http:// or https://.</span> }
+          </label>
+        </div>
+
+        <div class="two">
+          <label class="check"><input type="checkbox" formControlName="includeEmojis" /> Include emojis</label>
+          <label class="field inline">
+            Ideas
+            <select formControlName="count" aria-label="How many ideas">
+              @for (n of ideaCounts(); track n) { <option [ngValue]="n">{{ n }}</option> }
+            </select>
+            @if (plans.maxIdeas() < 4) { <span class="hint">Your {{ plans.current()?.name }} plan writes up to {{ plans.maxIdeas() }} at a time.</span> }
+          </label>
+        </div>
+
+        <div class="row">
+          <button class="primary wide" type="submit" [disabled]="generating()">
+            <mat-icon aria-hidden="true">auto_awesome</mat-icon>
+            {{ generating() ? 'Writing…' : result() ? 'Write different ideas' : 'Generate ideas' }}
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ================= Ideas ================= -->
+    <section class="results stack" aria-labelledby="ideas-title" aria-live="polite">
+      <div class="row head">
+        <h2 id="ideas-title">{{ studio.rewriteOf() ? 'Rewrites' : 'Ideas' }}</h2>
+        @if (result(); as r) {
+          <span class="badge" [class.ok]="r.source === 'OpenAI'" [class.demo]="r.source !== 'OpenAI'">{{ r.sourceLabel }}</span>
+        }
+        <span class="spacer"></span>
+        @if (studio.previousResult()) {
+          <button type="button" class="link" (click)="backToEarlier()" [disabled]="busy()"><mat-icon aria-hidden="true">arrow_back</mat-icon>Back to earlier ideas</button>
+        }
+      </div>
+
+      @if (studio.rewriteOf(); as of) { <p class="muted small">Based on the {{ of }}.</p> }
+
+      @if (ai(); as s) {
+        @if (!result()) {
+          <p class="small provider">
+            @if (s.aiConfigured) {
+              <span class="badge ok plain">OpenAI is connected</span> <span class="muted">Ideas are written by {{ s.model }}.</span>
+            } @else {
+              <span class="badge demo plain">Demo writer</span> <span class="muted">OpenAI isn’t set up, so ideas come from the built-in writer and are labeled as demo content.</span>
+            }
+          </p>
+        }
+      }
+
+      @if (error(); as e) { <div class="alert bad" role="alert">{{ e }}</div> }
+      @if (info(); as i) { <div class="alert info" role="status">{{ i }}</div> }
+
+      @if (result(); as r) {
+        @if (r.notice) { <div class="alert" [class.warn]="r.source !== 'OpenAI'" [class.info]="r.source === 'OpenAI'" role="status">{{ r.notice }}</div> }
+        @if (stale()) {
+          <div class="alert info small" role="status">These ideas were written for {{ r.platform }}. Choose “Write different ideas” to write them for {{ platform() }}.</div>
+        }
+
+        <div class="ideas" [class.loading]="generating()">
+          @for (o of r.options; track $index) {
+            <app-option-card [option]="o" [index]="$index" [savedId]="savedIdFor(o)" [saving]="savingKey() === keyOf(r.platform, o)" [busy]="busy()"
+                             (save)="save(o)" (edit)="edit(o)" (rewrite)="rewrite(o, $event)" />
+          }
+        </div>
+        @if (generating()) { <div class="state" role="status"><mat-spinner diameter="22" /><span class="muted">Writing…</span></div> }
+      } @else if (generating()) {
+        <div class="state" role="status"><mat-spinner diameter="28" /><span class="muted">Writing your ideas…</span></div>
+      } @else {
+        <div class="empty">
+          <mat-icon aria-hidden="true">auto_awesome</mat-icon>
+          <p><strong>Your ideas will show up here.</strong></p>
+          <p class="muted small">Fill in the brief and choose “Generate ideas”. You get a few different angles, each with a hook, caption, call to action and hashtags.</p>
+        </div>
+      }
+    </section>
+  </div>
+</div>

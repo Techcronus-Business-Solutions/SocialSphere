@@ -1,0 +1,173 @@
+@use '@angular/material' as mat;
+@use 'sass:string';
+
+// Angular Material theme (Material 3). Brand palette taken from the SocialSphere logo: deep purple, violet, magenta, orange.
+html {
+  color-scheme: light;
+  @include mat.theme((
+    color: (
+      theme-type: light,
+      primary: mat.$violet-palette,
+      tertiary: mat.$rose-palette,
+    ),
+    typography: (
+      plain-family: string.unquote("'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif"),
+      brand-family: string.unquote("'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif"),
+    ),
+    density: 0,
+  ));
+}
+
+html, body { height: 100%; }
+
+:root {
+  /* Brand colors, sampled from the logo (frontend/public/logo.png). */
+  --brand-ink: #44018a;
+  --brand-violet: #6b05e4;
+  --brand-magenta: #ef0769;
+  --brand-orange: #fd6906;
+  --brand-amber: #fc9314;
+  /* Decorative only (lines, glows, large shapes). Never put small text on the orange end. */
+  --brand-gradient: linear-gradient(90deg, #6b05e4 0%, #ef0769 55%, #fd6906 100%);
+  /* For filled controls with white text: every point on it keeps at least 5.4:1 contrast. */
+  --brand-gradient-ui: linear-gradient(135deg, #6b05e4 0%, #d10560 100%);
+
+  --bg: #f7f6fb;
+  --surface: #ffffff;
+  --border: #e5e2ee;
+  --text: #1b1f24;
+  --muted: #5d6673;
+  --primary: #6b05e4;
+  --primary-ink: #ffffff;
+  --ok: #1f8a4c;
+  --ok-bg: #e6f6ec;
+  --warn: #9a6200;
+  --warn-bg: #fff4dc;
+  --bad: #b42318;
+  --bad-bg: #fdecea;
+  --demo: #5b0eb8;
+  --demo-bg: #f3e9ff;
+  --ig: linear-gradient(45deg, #f9ce34, #ee2a7b 50%, #6228d7);
+  --fb: #1877f2;
+  /* Charts: one color per platform in every chart, a slate for all platforms together, hairline grid. */
+  --series-instagram: #257de0;
+  --series-facebook: #f47230;
+  --series-all: #3d4b5c;
+  --chart-grid: #e8ebef;
+  --chart-axis: #5d6673;
+  --chart-quiet: #c9d0d9;
+  --radius: 12px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
+  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, Helvetica, Arial, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+/* Material tokens set to the exact brand colors (they win over the generated theme because :root is more specific than html). */
+:root {
+  --mat-sys-primary: #6b05e4;
+  --mat-sys-on-primary: #ffffff;
+  --mat-sys-primary-container: #f0e3ff;
+  --mat-sys-on-primary-container: #2c0062;
+  --mat-sys-secondary-container: #f3e9ff;
+  --mat-sys-on-secondary-container: #44018a;
+  --mat-sys-tertiary: #d10560;
+  --mat-sys-on-tertiary: #ffffff;
+  --mat-sys-tertiary-container: #ffe0ec;
+  --mat-sys-on-tertiary-container: #5c0030;
+  --mat-sys-surface-tint: #6b05e4;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, h3 { margin: 0; line-height: 1.25; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.15rem; }
+h3 { font-size: 1rem; }
+p { margin: 0; }
+a { color: var(--primary); }
+
+.page { max-width: 1180px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
+.page-head { display: grid; gap: 6px; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.mono { font-family: Consolas, 'Cascadia Mono', monospace; font-size: 0.85rem; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 20px;
+}
+
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.spacer { flex: 1; }
+.stack { display: grid; gap: 12px; }
+
+/* ---------- badges ---------- */
+.badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 10px; border-radius: 999px;
+  font-size: 0.78rem; font-weight: 600; white-space: nowrap;
+  background: #eef0f3; color: var(--muted);
+}
+.badge::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.badge.ok { background: var(--ok-bg); color: var(--ok); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); }
+.badge.bad { background: var(--bad-bg); color: var(--bad); }
+.badge.demo { background: var(--demo-bg); color: var(--demo); }
+.badge.plain::before { display: none; }
+
+/* ---------- forms ---------- */
+label.field { display: grid; gap: 6px; font-size: 0.88rem; font-weight: 600; }
+label.field .hint { font-weight: 400; color: var(--muted); font-size: 0.8rem; }
+input[type='text']:not(.mat-mdc-input-element), input[type='url']:not(.mat-mdc-input-element), input[type='password']:not(.mat-mdc-input-element), textarea:not(.mat-mdc-input-element), select {
+  font: inherit; font-weight: 400;
+  padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px;
+  background: #fff; color: var(--text); width: 100%;
+}
+textarea { resize: vertical; min-height: 120px; line-height: 1.45; }
+input:focus, textarea:focus, select:focus { outline: 2px solid color-mix(in srgb, var(--primary) 35%, transparent); border-color: var(--primary); }
+input.invalid, textarea.invalid { border-color: var(--bad); }
+.error-text { color: var(--bad); font-size: 0.8rem; font-weight: 500; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 0.9rem; }
+
+/* ---------- buttons ---------- */
+button:not(.mat-mdc-button-base):not(.mdc-icon-button), .btn {
+  font: inherit; font-weight: 600; font-size: 0.9rem;
+  border-radius: 8px; padding: 9px 16px; cursor: pointer;
+  border: 1px solid var(--border); background: #fff; color: var(--text);
+  text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+}
+button:not(.mat-mdc-button-base):hover:not(:disabled) { background: #f2f4f7; }
+button.primary:not(.mat-mdc-button-base) { background: var(--brand-gradient-ui); border-color: transparent; color: var(--primary-ink); }
+button.primary:not(.mat-mdc-button-base):hover:not(:disabled) { background: var(--brand-gradient-ui); filter: brightness(0.92); }
+/* Material "flat" buttons get the same brand gradient (not the tonal or disabled ones). */
+.mat-mdc-unelevated-button.mat-mdc-button-base:not(.mat-tonal-button):not(.demo-btn):not([disabled]):not(.mat-mdc-button-disabled) { background-image: var(--brand-gradient-ui); }
+.mat-mdc-unelevated-button.mat-mdc-button-base:not(.mat-tonal-button):not(.demo-btn):not([disabled]):not(.mat-mdc-button-disabled):hover { filter: brightness(0.92); }
+button.danger { color: var(--bad); }
+button.link { border: none; background: none; padding: 4px 6px; color: var(--primary); }
+button:not(.mat-mdc-button-base):disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* ---------- alerts ---------- */
+.alert { border-radius: 10px; padding: 12px 14px; font-size: 0.9rem; display: grid; gap: 4px; border: 1px solid transparent; }
+.alert.info { background: #f4edff; border-color: #dccbfb; color: #3b0a78; }
+.alert.warn { background: var(--warn-bg); border-color: #f5dfa6; color: #6d4700; }
+.alert.bad { background: var(--bad-bg); border-color: #f6c8c3; color: var(--bad); }
+.alert.ok { background: var(--ok-bg); border-color: #bfe5cd; color: #14613a; }
+.alert.demo { background: var(--demo-bg); border-color: #dccbfb; color: #44018a; }
+.alert ul { margin: 2px 0 0; padding-left: 18px; }
+
+/* ---------- segmented control ---------- */
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; padding: 3px; background: #fff; gap: 3px; }
+.segmented button { border: none; padding: 7px 14px; border-radius: 7px; }
+.segmented button.active { background: var(--brand-ink); color: #fff; }
+
+.platform-dot { width: 22px; height: 22px; border-radius: 6px; display: inline-grid; place-items: center; color: #fff; font-size: 0.75rem; font-weight: 700; flex: none; }
+.platform-dot.Instagram { background: var(--ig); }
+.platform-dot.Facebook { background: var(--fb); }
+
+/* ---------- accessibility ---------- */
+:focus-visible { outline: 2px solid var(--mat-sys-primary); outline-offset: 2px; }
+.mat-mdc-list-item.mdc-list-item--activated, .mat-mdc-list-item[aria-current='page'] { font-weight: 600; }

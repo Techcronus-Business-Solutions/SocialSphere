@@ -1,0 +1,89 @@
+:host { display: block; height: 100vh; }
+.container { height: 100%; background: var(--bg); }
+
+.sidenav {
+  width: 256px;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  ::ng-deep .mat-drawer-inner-container { display: flex; flex-direction: column; }
+}
+
+.brand {
+  display: flex; align-items: center; gap: 10px;
+  padding: 18px 20px 14px;
+  text-decoration: none; color: var(--text);
+}
+.logo-img { display: block; width: 172px; height: auto; }
+.ai {
+  font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; align-self: flex-start; margin-top: 4px;
+  padding: 2px 6px; border-radius: 6px; background: var(--demo-bg); color: var(--demo);
+}
+
+.nav { padding: 4px 8px; }
+.nav a { border-radius: 10px; margin-bottom: 2px; }
+.nav-caption { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); padding: 8px 16px 4px; }
+.spacer { flex: 1; }
+
+.system { padding: 12px 20px 18px; font-size: 0.8rem; color: var(--muted); display: grid; gap: 6px; border-top: 1px solid var(--border); }
+.sys-row { display: flex; align-items: center; gap: 8px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #c4c9d1; flex: none; }
+.dot.ok { background: var(--ok); }
+.dot.bad { background: var(--bad); }
+
+.content { display: flex; flex-direction: column; min-height: 100%; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; overflow: hidden;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--border);
+  gap: 8px; min-height: 60px; height: auto; padding: 6px 24px;
+}
+/* A thin strip of the logo's purple, magenta and orange along the top of the page. */
+.topbar::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--brand-gradient); }
+.page-title { font-size: 1.15rem; font-weight: 600; margin: 0; }
+.grow { flex: 1; }
+.status-pills { display: flex; gap: 8px; }
+.pill {
+  display: flex; align-items: center; gap: 6px; text-decoration: none;
+  padding: 3px 6px 3px 3px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
+}
+.pill .platform-dot { width: 22px; height: 22px; border-radius: 50%; }
+
+.plan-chip {
+  display: inline-flex; align-items: center; gap: 4px; text-decoration: none; font-size: 0.8rem; font-weight: 600;
+  padding: 4px 10px 4px 6px; border-radius: 999px; border: 1px solid var(--border); background: #f1f3f6; color: var(--muted);
+  mat-icon { font-size: 18px; width: 18px; height: 18px; }
+  &[data-plan='Enterprise'] { background: #e8f0fe; border-color: #c9dafc; color: #1a4fb8; }
+  &[data-plan='Organization'] { background: var(--demo-bg); border-color: #dccbfb; color: #44018a; }
+  &:hover { filter: brightness(0.96); }
+}
+
+.avatar-btn { margin-left: 4px; }
+.avatar {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--demo-bg); color: var(--demo); font-weight: 700; font-size: 0.8rem; letter-spacing: 0.02em;
+}
+.menu-head { display: grid; gap: 2px; padding: 12px 16px; min-width: 220px; justify-items: start; }
+.menu-head .badge { margin-top: 6px; }
+
+.banner {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px;
+  font-size: 0.9rem; padding: 6px 24px;
+  mat-icon { font-size: 20px; width: 20px; height: 20px; }
+  &.demo { background: var(--demo-bg); color: #44018a; border-bottom: 1px solid #dccbfb; }
+  &.bad { background: var(--bad-bg); color: var(--bad); border-bottom: 1px solid #f6c8c3; }
+}
+
+.main { flex: 1; }
+
+@media (max-width: 959.98px) {
+  .topbar { padding: 6px 12px; }
+  .banner { padding: 6px 12px; font-size: 0.85rem; }
+}
+@media (max-width: 600px) {
+  .status-pills .badge { display: none; }
+  .plan-chip { padding: 4px 6px; }
+  .plan-chip span { display: none; }
+}

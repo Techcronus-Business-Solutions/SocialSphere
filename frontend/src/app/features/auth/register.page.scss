@@ -1,0 +1,72 @@
+:host { display: block; min-height: 100vh; background: var(--bg); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.top {
+  display: flex; align-items: center; gap: 12px; padding: 14px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.grow { flex: 1; }
+.brand { display: flex; align-items: flex-start; gap: 8px; text-decoration: none; color: var(--text); }
+.logo-img { display: block; width: 176px; height: auto; }
+.ai { margin-top: 4px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; padding: 2px 6px; border-radius: 6px; background: var(--demo-bg); color: var(--demo); }
+
+.body { max-width: 1060px; margin: 0 auto; padding: 32px 24px 56px; display: grid; gap: 20px; }
+.intro { display: grid; gap: 8px; text-align: center; justify-items: center; }
+.intro h1 { font-size: 2rem; }
+.lead { max-width: 640px; line-height: 1.5; }
+.flow { display: grid; gap: 20px; }
+
+/* ---------- plan cards ---------- */
+.plans { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.plan {
+  position: relative; display: grid; align-content: start; gap: 10px; padding: 22px 20px;
+  background: var(--surface); border: 2px solid var(--border); border-radius: 16px; cursor: pointer; box-shadow: var(--shadow);
+  transition: border-color 0.15s, box-shadow 0.15s;
+  &:hover { border-color: #c4cbd6; }
+  &:focus-within { outline: 3px solid color-mix(in srgb, var(--primary) 40%, transparent); outline-offset: 2px; }
+  &.selected { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary), 0 6px 18px rgba(16, 24, 40, 0.1); }
+  &.recommended:not(.selected) { border-color: #cfc3f7; }
+  &.skeleton { min-height: 420px; background: linear-gradient(90deg, #f1f3f6, #f8f9fb, #f1f3f6); cursor: default; }
+}
+.plan-head { display: flex; align-items: center; gap: 8px; }
+.plan-name { font-size: 1.15rem; font-weight: 700; }
+.tick { margin-left: auto; color: #aab2bf; }
+.selected .tick { color: var(--primary); }
+.price { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.amount { font-size: 2.2rem; font-weight: 700; letter-spacing: -0.02em; }
+.per { color: var(--muted); font-size: 0.85rem; }
+.tagline { color: var(--muted); font-size: 0.92rem; min-height: 2.7em; line-height: 1.35; }
+.rights { list-style: none; margin: 4px 0 0; padding: 14px 0 0; border-top: 1px solid var(--border); display: grid; gap: 9px; }
+.rights li { display: grid; grid-template-columns: 20px 1fr; gap: 8px; align-items: start; font-size: 0.92rem; line-height: 1.35; }
+.rights mat-icon { width: 20px; height: 20px; font-size: 20px; color: var(--ok); }
+.rights li.off { color: var(--muted); }
+.rights li.off mat-icon { color: #aab2bf; }
+
+.billing-note {
+  display: flex; gap: 10px; align-items: center; justify-content: center; text-align: left;
+  color: #44018a; background: var(--demo-bg); border: 1px solid #dccbfb; border-radius: 10px; padding: 10px 14px; font-size: 0.9rem;
+}
+.billing-note mat-icon { flex: none; color: var(--demo); }
+
+/* ---------- form ---------- */
+.form-card { max-width: 720px; width: 100%; margin: 0 auto; display: grid; gap: 14px; padding: 24px; }
+.chosen { margin-top: -6px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+mat-form-field { width: 100%; }
+.check { align-items: flex-start; line-height: 1.4; margin-top: 8px; }
+.check input { margin-top: 3px; }
+.ack { background: var(--warn-bg); border: 1px solid #f5dfa6; border-radius: 10px; padding: 10px 12px; }
+.submit.mat-mdc-unelevated-button { height: 50px; border-radius: 10px; font-size: 1rem; gap: 8px; }
+.submit mat-spinner { --mat-progress-spinner-active-indicator-color: #fff; --mdc-circular-progress-active-indicator-color: #fff; }
+.center { text-align: center; }
+.alert { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+@media (max-width: 859.98px) {
+  .plans { grid-template-columns: minmax(0, 1fr); max-width: 520px; margin: 0 auto; width: 100%; }
+  .tagline { min-height: 0; }
+  .two { grid-template-columns: minmax(0, 1fr); }
+  .intro h1 { font-size: 1.6rem; }
+  .have { display: none; }
+  .body { padding: 20px 14px 40px; }
+}

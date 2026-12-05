@@ -1,0 +1,48 @@
+<header class="topbar">
+  <div class="inner">
+    <a class="brand" routerLink="/create">
+      <span class="logo">S</span>
+      <span>SocialSphere</span>
+    </a>
+    <nav>
+      <a routerLink="/create" routerLinkActive="active">Create</a>
+      <a routerLink="/accounts" routerLinkActive="active">Accounts</a>
+      <a routerLink="/history" routerLinkActive="active">Publish log</a>
+    </nav>
+    <span class="spacer"></span>
+    <div class="status-pills">
+      @for (a of state.accounts(); track a.platform) {
+        <a class="pill" routerLink="/accounts" [title]="a.notices.join(' ')">
+          <span class="platform-dot" [class]="a.platform">{{ a.platform[0] }}</span>
+          @switch (a.publishMode) {
+            @case ('Live') { <span class="badge ok">Live</span> }
+            @case ('Simulated') { <span class="badge warn">Simulated</span> }
+            @default { <span class="badge demo">Demo</span> }
+          }
+        </a>
+      }
+    </div>
+  </div>
+</header>
+
+@if (state.backendError()) {
+  <div class="banner bad">
+    <strong>Backend unavailable.</strong> {{ state.backendError() }}
+    <button class="link" (click)="state.refresh()">Retry</button>
+  </div>
+} @else if (state.loaded() && !state.anyLive()) {
+  <div class="banner demo">
+    @if (state.allDemo()) {
+      <strong>Demo mode.</strong>
+      No accounts are configured, so content uses a labeled sample profile and publishing is simulated.
+    } @else {
+      <strong>Simulated publishing.</strong>
+      No account can publish live right now, so nothing is posted to Instagram or Facebook.
+    }
+    <a routerLink="/accounts">Account setup →</a>
+  </div>
+}
+
+<main>
+  <router-outlet />
+</main>

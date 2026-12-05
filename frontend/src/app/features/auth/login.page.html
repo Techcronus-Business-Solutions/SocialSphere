@@ -1,0 +1,95 @@
+<div class="login">
+  <aside class="brand-panel" aria-label="About SocialSphere AI">
+    <div class="brand">
+      <span class="logo-card"><img class="logo-img" src="logo.png" alt="SocialSphere" width="210" height="47" /><span class="ai">AI</span></span>
+    </div>
+
+    <div class="pitch">
+      <h2>Plan, create and grow your social presence in one place.</h2>
+      <ul>
+        <li><mat-icon aria-hidden="true">auto_awesome</mat-icon><span>Turn a topic into captions, hooks, hashtags and calls to action.</span></li>
+        <li><mat-icon aria-hidden="true">calendar_month</mat-icon><span>Draft, schedule and manage posts for Instagram and Facebook.</span></li>
+        <li><mat-icon aria-hidden="true">tips_and_updates</mat-icon><span>See what’s working and get practical ideas for what to post next.</span></li>
+      </ul>
+    </div>
+
+    <p class="foot">Runs locally with sample data. No Meta credentials or paid services needed.</p>
+  </aside>
+
+  <main class="form-panel" id="main">
+    <section class="form-card" aria-labelledby="signin-title">
+      <div class="mobile-brand">
+        <img class="logo-img" src="logo.png" alt="SocialSphere" width="190" height="43" />
+        <span class="ai">AI</span>
+      </div>
+
+      <h1 id="signin-title">Sign in</h1>
+      <p class="muted lead">Welcome back. Pick up where you left off.</p>
+
+      @if (notice(); as n) {
+        <div class="alert" [class.warn]="n.tone === 'warn'" [class.info]="n.tone === 'info'" role="status">{{ n.text }}</div>
+      }
+      @if (health.problem(); as problem) {
+        <div class="alert bad" role="alert">
+          <span>{{ problem }}</span>
+          <button mat-button type="button" (click)="retry()" [disabled]="health.checking()">Check again</button>
+        </div>
+      }
+      @if (error(); as message) {
+        <div class="alert bad" role="alert">{{ message }}</div>
+      }
+
+      @if (options()?.demoEnabled) {
+        <button mat-flat-button type="button" class="demo-btn" (click)="useDemo()" [disabled]="busy() !== null">
+          @if (busy() === 'demo') {
+            <mat-spinner diameter="22" aria-label="Signing in" />
+          } @else {
+            <mat-icon aria-hidden="true">bolt</mat-icon>
+          }
+          <span class="demo-text">
+            <strong>Use the demo account</strong>
+            <small>Maple &amp; Bean Coffee · sample data</small>
+          </span>
+        </button>
+        <div class="or" role="separator"><span>or sign in with email</span></div>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <mat-form-field appearance="outline">
+          <mat-label>Email</mat-label>
+          <input matInput type="email" formControlName="email" autocomplete="username" inputmode="email" spellcheck="false" />
+          @if (form.controls.email.touched && form.controls.email.invalid) {
+            <mat-error>Enter a valid email address.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Password</mat-label>
+          <input matInput [type]="showPassword() ? 'text' : 'password'" formControlName="password" autocomplete="current-password" />
+          <button mat-icon-button matSuffix type="button" (click)="showPassword.set(!showPassword())"
+                  [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'" [attr.aria-pressed]="showPassword()">
+            <mat-icon>{{ showPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+          </button>
+          @if (form.controls.password.touched && form.controls.password.invalid) {
+            <mat-error>Enter your password.</mat-error>
+          }
+        </mat-form-field>
+
+        <button mat-flat-button type="submit" class="submit" [disabled]="busy() !== null">
+          @if (busy() === 'password') {
+            <mat-spinner diameter="20" aria-label="Signing in" />
+          }
+          Sign in
+        </button>
+      </form>
+
+      @if (options()?.registrationEnabled !== false) {
+        <div class="or" role="separator"><span>new to {{ appName }}?</span></div>
+        <a mat-stroked-button routerLink="/register" class="signup">
+          <mat-icon aria-hidden="true">person_add</mat-icon>
+          <span class="signup-text"><strong>Create an account</strong><small>Choose Demo (free), Enterprise or Organization</small></span>
+        </a>
+      }
+    </section>
+  </main>
+</div>

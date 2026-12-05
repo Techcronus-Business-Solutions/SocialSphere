@@ -1,0 +1,256 @@
+<div class="page dash">
+  <header class="head">
+    <div class="head-text">
+      <h2 class="greeting">{{ greeting() }}</h2>
+      <p class="muted small">
+        @if (data(); as d) {
+          {{ d.businessName }} · All times are shown in <strong>{{ zoneLabel() }}</strong>
+        } @else {
+          Your content, schedule and performance at a glance.
+        }
+      </p>
+    </div>
+    <div class="head-actions">
+      @if (data()?.hasSampleContent) {
+        <span class="badge demo" matTooltip="This workspace is filled with seeded sample content so you can explore every screen. Nothing here was posted anywhere.">Sample data</span>
+      }
+      <a mat-stroked-button routerLink="/calendar"><mat-icon>calendar_month</mat-icon>Calendar</a>
+      <a mat-flat-button routerLink="/studio"><mat-icon>auto_awesome</mat-icon>Create content</a>
+    </div>
+  </header>
+
+  @if (welcome()) {
+    <div class="alert ok welcome" role="status">
+      <span><strong>Welcome to SocialSphere, {{ auth.user()?.displayName?.split(' ')?.[0] }}!</strong> Your {{ auth.user()?.plan }} plan is active. Nothing was charged: billing is simulated in this demo.</span>
+      <span class="row">
+        <a routerLink="/settings/plan">See what’s included</a>
+        <button type="button" class="link" (click)="welcome.set(false)">Dismiss</button>
+      </span>
+    </div>
+  }
+
+  @if (notice(); as n) {
+    <div class="alert ok" role="status">{{ n }}</div>
+  }
+
+  @if (loading() && !data()) {
+    <div class="state" role="status"><mat-spinner diameter="28" /><span class="muted">Loading your dashboard…</span></div>
+  } @else if (error(); as e) {
+    <div class="alert bad" role="alert">
+      <span>{{ e }}</span>
+      <button mat-button type="button" (click)="load()">Try again</button>
+    </div>
+  }
+
+  @if (data(); as d) {
+    <!-- ---------- counts ---------- -->
+    <section class="stats" aria-label="Summary">
+      <a class="card stat" routerLink="/calendar">
+        <span class="label"><mat-icon aria-hidden="true">edit_note</mat-icon>Drafts</span>
+        <span class="value">{{ d.counts.drafts }}</span>
+        <span class="sub muted">waiting to be finished</span>
+      </a>
+      <a class="card stat" routerLink="/calendar">
+        <span class="label"><mat-icon aria-hidden="true">schedule</mat-icon>Scheduled</span>
+        <span class="value">{{ d.counts.scheduled }}</span>
+        <span class="sub muted">going out soon</span>
+      </a>
+      <a class="card stat" routerLink="/publish-log">
+        <span class="label"><mat-icon aria-hidden="true">task_alt</mat-icon>Published</span>
+        <span class="value">{{ d.counts.published + d.counts.publishedSimulated }}</span>
+        <span class="sub muted">
+          @if (d.counts.published === 0) { simulated, not posted live } @else { {{ d.counts.published }} live · {{ d.counts.publishedSimulated }} simulated }
+        </span>
+      </a>
+
+      @if (d.performance; as p) {
+        <a class="card stat" routerLink="/analytics">
+          <span class="label"><mat-icon aria-hidden="true">visibility</mat-icon>Reach</span>
+          <span class="value">{{ p.reach | number }}</span>
+          @if (change(p.reachChangePercent); as c) {
+            <span class="sub"><span class="delta" [class]="c.tone" [attr.aria-label]="c.label">{{ c.text }}</span> <span class="muted">vs previous 7 days</span></span>
+          }
+          <span class="caption muted">Last 7 days @if (p.isSample) { <span class="tag">Sample</span> }</span>
+        </a>
+        <a class="card stat" routerLink="/analytics">
+          <span class="label"><mat-icon aria-hidden="true">favorite</mat-icon>Engagement rate</span>
+          <span class="value">{{ percent(p.engagementRate) }}</span>
+          <span class="sub">
+            <span class="muted">{{ p.engagements | number }} interactions</span>
+            @if (change(p.engagementChangePercent); as c) {
+              <span class="delta" [class]="c.tone" [attr.aria-label]="c.label">{{ c.text }}</span>
+            }
+          </span>
+          <span class="caption muted">Last 7 days @if (p.isSample) { <span class="tag">Sample</span> }</span>
+        </a>
+      } @else {
+        <div class="card stat span2">
+          <span class="label"><mat-icon aria-hidden="true">monitoring</mat-icon>Performance</span>
+          <span class="sub muted">No analytics yet. Reach and engagement appear here once posts have performance data.</span>
+        </div>
+      }
+    </section>
+
+    <div class="grid">
+      <div class="col">
+        <!-- ---------- next scheduled ---------- -->
+        <section class="card next" aria-labelledby="next-title">
+          <div class="card-head">
+            <h3 id="next-title">Next scheduled post</h3>
+            @if (d.counts.scheduled > 0) { <a class="small" routerLink="/calendar">View calendar</a> }
+          </div>
+
+          @if (next(); as post) {
+            @let w = when(post);
+            <div class="next-body">
+              <div class="next-when">
+                <span class="platform-dot" [class]="post.platform" aria-hidden="true">{{ post.platform[0] }}</span>
+                <div>
+                  <div class="when-line"><strong>{{ w?.day }}</strong> at <strong>{{ w?.time }}</strong></div>
+                  <div class="muted small">{{ w?.zone }} @if (!sameZone(post)) { <span class="badge warn plain">Different zone from your account</span> }</div>
+                </div>
+              </div>
+              <div class="next-copy">
+                @if (post.hook) { <p class="hook">{{ post.hook }}</p> }
+                <p class="caption">{{ excerpt(post, 170) }}</p>
+              </div>
+              <div class="row meta">
+                <span class="badge plain">{{ post.platform }}</span>
+                @if (post.campaignName) { <span class="badge plain">{{ post.campaignName }}</span> }
+                @if (post.isSample) { <span class="badge demo plain">Sample</span> }
+                <span class="spacer"></span>
+                <a class="small" [routerLink]="['/composer', post.id]">Open in composer</a>
+              </div>
+            </div>
+          } @else {
+            <div class="empty">
+              <mat-icon aria-hidden="true">event_available</mat-icon>
+              <p><strong>Nothing is scheduled.</strong></p>
+              <p class="muted small">Create a post and pick a time to see it here.</p>
+              <a mat-flat-button routerLink="/studio">Create content</a>
+            </div>
+          }
+        </section>
+
+        <!-- ---------- reach chart ---------- -->
+        @if (d.performance; as p) {
+          <section class="card" aria-labelledby="reach-title">
+            <div class="card-head">
+              <h3 id="reach-title">Reach, last 14 days</h3>
+              @if (p.isSample) { <span class="badge demo plain" matTooltip="Seeded sample analytics for the demo workspace.">Sample analytics</span> }
+              <span class="spacer"></span>
+              <a class="small" routerLink="/analytics">Full analytics</a>
+              <a class="small" routerLink="/advisor">Growth advice</a>
+            </div>
+
+            <svg class="chart" [attr.viewBox]="'0 0 ' + chartW + ' ' + chartH" preserveAspectRatio="none" role="img" [attr.aria-label]="chartSummary()">
+              <line x1="0" [attr.x2]="chartW" [attr.y1]="chartH - 0.5" [attr.y2]="chartH - 0.5" class="axis" />
+              @for (b of bars(); track b.x) {
+                <rect [attr.x]="b.x" [attr.y]="b.y" [attr.width]="b.w" [attr.height]="b.h" rx="3" [class.recent]="b.recent" class="bar">
+                  <title>{{ b.label }}</title>
+                </rect>
+              }
+            </svg>
+            <div class="chart-axis small muted">
+              <span>{{ shortDay(p.daily[0].date) }}</span>
+              <span class="legend"><i class="sw prev"></i>Previous 7 days <i class="sw cur"></i>Last 7 days</span>
+              <span>{{ shortDay(p.daily[p.daily.length - 1].date) }}</span>
+            </div>
+
+            <div class="platforms">
+              @for (pl of p.platforms; track pl.platform) {
+                <div class="plat">
+                  <span class="platform-dot" [class]="pl.platform" aria-hidden="true">{{ pl.platform[0] }}</span>
+                  <div class="plat-main">
+                    <div class="plat-top">
+                      <strong>{{ pl.platform }}</strong>
+                      <span class="small muted">{{ pl.reach | number }} reach · {{ percent(pl.engagementRate) }} engagement · +{{ pl.followersGained }} followers</span>
+                    </div>
+                    <div class="share" role="img" [attr.aria-label]="share(pl.reach) + '% of total reach'"><i [style.width.%]="share(pl.reach)" [class]="pl.platform"></i></div>
+                  </div>
+                </div>
+              }
+            </div>
+            <p class="small muted foot">{{ shortDay(p.from) }} – {{ shortDay(p.to) }}, compared with the 7 days before. Data runs up to yesterday.</p>
+          </section>
+        }
+      </div>
+
+      <div class="col">
+        <!-- ---------- upcoming ---------- -->
+        <section class="card" aria-labelledby="up-title">
+          <div class="card-head">
+            <h3 id="up-title">Coming up</h3>
+          </div>
+          @if (d.upcoming.length > 0) {
+            <ul class="list">
+              @for (post of d.upcoming; track post.id) {
+                @let w = when(post);
+                <li>
+                  <a class="li-link" [routerLink]="['/composer', post.id]">
+                    <span class="platform-dot" [class]="post.platform" aria-hidden="true">{{ post.platform[0] }}</span>
+                    <div class="li-main">
+                      <div class="li-title">{{ post.hook || excerpt(post, 48) }}</div>
+                      <div class="small muted">{{ w?.day }} · {{ w?.time }}@if (!sameZone(post)) { · {{ post.scheduledTimeZone }} }</div>
+                    </div>
+                  </a>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="muted small">No upcoming posts.</p>
+          }
+        </section>
+
+        <!-- ---------- drafts ---------- -->
+        <section class="card" aria-labelledby="drafts-title">
+          <div class="card-head">
+            <h3 id="drafts-title">Recent drafts</h3>
+            @if (d.counts.drafts > 3) { <span class="small muted">{{ d.counts.drafts }} total</span> }
+          </div>
+          @if (d.recentDrafts.length > 0) {
+            <ul class="list">
+              @for (post of d.recentDrafts; track post.id) {
+                <li>
+                  <a class="li-link" [routerLink]="['/composer', post.id]">
+                    <span class="platform-dot" [class]="post.platform" aria-hidden="true">{{ post.platform[0] }}</span>
+                    <div class="li-main">
+                      <div class="li-title">{{ post.hook || excerpt(post, 48) }}</div>
+                      <div class="small muted">{{ post.platform }}@if (post.campaignName) { · {{ post.campaignName }} }</div>
+                    </div>
+                    <span class="badge plain">Draft</span>
+                  </a>
+                </li>
+              }
+            </ul>
+          } @else {
+            <p class="muted small">No drafts right now.</p>
+          }
+        </section>
+
+        <a class="card campaigns" routerLink="/studio" aria-label="Campaigns: open the AI Content Studio">
+          <mat-icon aria-hidden="true">campaign</mat-icon>
+          <div>
+            <strong>{{ d.counts.campaigns }} {{ d.counts.campaigns === 1 ? 'campaign' : 'campaigns' }}</strong>
+            <div class="small muted">Group related posts and track their goals.</div>
+          </div>
+        </a>
+      </div>
+    </div>
+
+    @if (auth.user()?.isDemo) {
+      <footer class="demo-tools">
+        <span class="small muted"><mat-icon aria-hidden="true">science</mat-icon>Demo workspace</span>
+        @if (!confirmReset()) {
+          <button mat-button type="button" (click)="confirmReset.set(true)">Reset demo data</button>
+        } @else {
+          <span class="small">Replace all campaigns, posts and analytics with the original sample content?</span>
+          <button mat-flat-button type="button" (click)="resetDemo()" [disabled]="resetting()">
+            @if (resetting()) { <mat-spinner diameter="18" aria-label="Resetting" /> } Yes, reset
+          </button>
+          <button mat-button type="button" (click)="confirmReset.set(false)" [disabled]="resetting()">Cancel</button>
+        }
+      </footer>
+    }
+  }
+</div>

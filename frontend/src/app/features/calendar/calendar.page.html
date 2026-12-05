@@ -1,0 +1,208 @@
+<div class="page">
+  <div class="page-head">
+    <div class="row">
+      <div class="nav" role="group" aria-label="Move through the calendar">
+        <button type="button" (click)="previous()" aria-label="Previous"><mat-icon aria-hidden="true">chevron_left</mat-icon></button>
+        <button type="button" (click)="goToday()">Today</button>
+        <button type="button" (click)="next()" aria-label="Next"><mat-icon aria-hidden="true">chevron_right</mat-icon></button>
+      </div>
+      <h2 class="when-title" aria-live="polite">{{ title() }}</h2>
+      @if (loading()) { <mat-spinner diameter="18" aria-label="Loading" /> }
+      <span class="spacer"></span>
+      <div class="segmented" role="radiogroup" aria-label="View">
+        @for (v of ['month', 'week', 'list']; track v) {
+          <button type="button" role="radio" [class.active]="view() === v" [attr.aria-checked]="view() === v" (click)="setView($any(v))">{{ v === 'month' ? 'Month' : v === 'week' ? 'Week' : 'List' }}</button>
+        }
+      </div>
+    </div>
+
+    <div class="row filters">
+      <label class="inline">Platform
+        <select [value]="platform()" (change)="platform.set($any($event.target).value)">
+          <option value="all">All platforms</option>
+          <option value="Instagram">Instagram</option>
+          <option value="Facebook">Facebook</option>
+        </select>
+      </label>
+      <label class="inline">Show
+        <select [value]="status()" (change)="status.set($any($event.target).value)">
+          <option value="all">Scheduled and published</option>
+          <option value="scheduled">Scheduled only</option>
+          <option value="published">Published only</option>
+        </select>
+      </label>
+      <span class="spacer"></span>
+      <span class="zone small muted"><mat-icon aria-hidden="true">public</mat-icon>Times are shown in <strong>{{ zoneLabel() }}</strong></span>
+      @if (hasSample()) { <span class="badge demo plain">Includes sample posts</span> }
+    </div>
+  </div>
+
+  @if (error(); as e) {
+    <div class="alert bad" role="alert"><span>{{ e }}</span><div><button type="button" (click)="reload()">Try again</button></div></div>
+  }
+  @if (notice(); as n) {
+    <div class="alert ok" role="status">
+      <span>{{ n }}</span>
+      @if (noticeLink(); as link) { <a [href]="link" target="_blank" rel="noopener noreferrer">View the post on Facebook</a> }
+    </div>
+  }
+
+  <div class="layout">
+    <!-- ================= Calendar ================= -->
+    <section class="cal card" aria-label="Calendar">
+      @if (view() !== 'list') {
+        <div class="grid" role="grid" [attr.aria-label]="title()" [class.week]="view() === 'week'">
+          <div class="dow" role="row">
+            @for (d of weekdays; track d) { <div role="columnheader">{{ d }}</div> }
+          </div>
+          @for (week of weeks(); track week[0]) {
+            <div class="week-row" role="row">
+              @for (day of week; track day) {
+                <div class="cell" role="gridcell" [class.other]="view() === 'month' && !inMonth(day)" [class.today]="day === today()" [attr.aria-label]="cellLabel(day)">
+                  <button type="button" class="num" (click)="openWeek(day)" [attr.aria-label]="'Open the week of ' + longDay(day)">{{ dayNumber(day) }}</button>
+                  @for (p of dayPosts(day).slice(0, view() === 'week' ? 50 : chipsPerDay); track p.id) {
+                    <button type="button" class="chip" [class]="p.platform" [class.done]="isDone(p)" [class.past]="isPast(p)" [class.sel]="selected()?.id === p.id" [class.big]="view() === 'week'"
+                            [attr.aria-label]="chipLabel(p)" [attr.aria-pressed]="selected()?.id === p.id" (click)="select(p)">
+                      @if (view() === 'week' && p.imageName) { <span class="mini"><app-media-image [name]="p.imageName" /></span> }
+                      <span class="tm">{{ timeOf(p) }}</span>
+                      <span class="txt">{{ titleOf(p) }}</span>
+                      @if (isDone(p)) { <mat-icon class="st" aria-hidden="true">check_circle</mat-icon> }
+                    </button>
+                  }
+                  @if (view() === 'month' && dayPosts(day).length > chipsPerDay) {
+                    <button type="button" class="more" (click)="openWeek(day)">+{{ dayPosts(day).length - chipsPerDay }} more</button>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      } @else {
+        <div class="agenda">
+          @for (g of listGroups(); track g.day) {
+            <section class="day-group" [attr.aria-label]="longDay(g.day)">
+              <h3>{{ longDay(g.day) }} @if (g.day === today()) { <span class="badge ok plain">Today</span> }</h3>
+              @for (p of g.posts; track p.id) {
+                <button type="button" class="item" [class.sel]="selected()?.id === p.id" [attr.aria-label]="chipLabel(p)" (click)="select(p)">
+                  <span class="pic">@if (p.imageName) { <app-media-image [name]="p.imageName" [alt]="p.imageAltText ?? ''" /> } @else { <mat-icon aria-hidden="true">image_not_supported</mat-icon> }</span>
+                  <span class="platform-dot" [class]="p.platform" aria-hidden="true">{{ p.platform[0] }}</span>
+                  <span class="meta"><strong>{{ timeOf(p) }}</strong><span class="t">{{ titleOf(p) }}</span><span class="small muted">{{ p.campaignName ?? 'No campaign' }}</span></span>
+                  <span class="badge plain" [class.ok]="p.status === 'Scheduled' && !isPast(p)" [class.warn]="isPast(p)" [class.demo]="isDone(p)">{{ isPast(p) ? 'Time has passed' : statusText(p) }}</span>
+                </button>
+              }
+            </section>
+          }
+        </div>
+      }
+
+      @if (!loading() && !error() && items().length === 0) {
+        <div class="empty">
+          <mat-icon aria-hidden="true">event_note</mat-icon>
+          <p><strong>Nothing {{ status() === 'published' ? 'published' : status() === 'scheduled' ? 'scheduled' : 'on the calendar' }} {{ view() === 'week' ? 'this week' : 'this month' }}.</strong></p>
+          <p class="muted small">Pick a draft from the list on the right to give it a date, or write something new.</p>
+          <div class="row"><a class="btn" routerLink="/studio"><mat-icon aria-hidden="true">auto_awesome</mat-icon>Create content</a></div>
+        </div>
+      }
+    </section>
+
+    <!-- ================= Side panel ================= -->
+    <aside class="side">
+      @if (selected(); as p) {
+        <section class="card detail stack" aria-labelledby="detail-title">
+          <div class="row">
+            <span class="platform-dot" [class]="p.platform" aria-hidden="true">{{ p.platform[0] }}</span>
+            <h2 id="detail-title">{{ p.platform }} post</h2>
+            <span class="spacer"></span>
+            <button type="button" class="icon" (click)="closePanel()" aria-label="Close details"><mat-icon aria-hidden="true">close</mat-icon></button>
+          </div>
+
+          <div class="row">
+            <span class="badge plain" [class.ok]="p.status === 'Scheduled' && !isPast(p)" [class.warn]="isPast(p)" [class.demo]="isDone(p)">{{ isPast(p) ? 'Time has passed' : statusText(p) }}</span>
+            @if (p.isSample) { <span class="badge demo plain">Sample</span> }
+            @if (p.campaignName) { <span class="small muted">{{ p.campaignName }}</span> }
+          </div>
+
+          <div class="d-main">
+            @if (p.imageName) { <div class="d-pic"><app-media-image [name]="p.imageName" [alt]="p.imageAltText ?? ''" /></div> }
+            <div class="stack">
+              <strong class="d-title">{{ titleOf(p) }}</strong>
+              <p class="snippet small">{{ snippet(p) }}</p>
+            </div>
+          </div>
+
+          @if (selectedWhen(); as w) {
+            <div class="when">
+              <mat-icon aria-hidden="true">{{ isDone(p) ? 'task_alt' : 'event' }}</mat-icon>
+              <div>
+                <strong>{{ w.day }} at {{ w.time }}</strong>
+                <div class="small muted">{{ w.zone }}</div>
+                @if (selectedOwnTime(); as o) { <div class="small muted">Scheduled in its own zone: {{ o }}</div> }
+              </div>
+            </div>
+          }
+          @if (isPast(p)) {
+            <div class="alert warn small" role="status">
+              @if (system()?.scheduledPublishingEnabled) {
+                This post's time has passed and it hasn't been published yet. The scheduler sends posts within about {{ system()!.schedulePollSeconds }} seconds of their time, so it is either retrying after an error or was missed while the server was off. Check Publish history, or publish it now.
+              } @else {
+                This post's time has passed. Scheduled publishing is turned off on this server, so nothing will send it. Publish it now or move it to a new time.
+              }
+            </div>
+          }
+          @if (isDone(p) && p.status === 'PublishedSimulated') {
+            <p class="small muted">Published in simulation mode. Nothing was posted to {{ p.platform }}.</p>
+          }
+          @if (isDone(p) && p.status === 'Published') {
+            <p class="small muted">Published live to {{ p.platform }}. The link is in Publish history.</p>
+          }
+
+          @if (panelError(); as e) { <div class="alert bad small" role="alert">{{ e }}</div> }
+
+          <div class="row">
+            <a class="btn primary" [routerLink]="['/composer', p.id]"><mat-icon aria-hidden="true">edit</mat-icon>{{ isDone(p) ? 'Open' : 'Open in composer' }}</a>
+            @if (p.status === 'Scheduled' && !rescheduling()) {
+              <button type="button" (click)="rescheduling.set(true)" [disabled]="working()"><mat-icon aria-hidden="true">edit_calendar</mat-icon>Reschedule</button>
+              <button type="button" (click)="unschedule()" [disabled]="working()"><mat-icon aria-hidden="true">event_busy</mat-icon>Unschedule</button>
+            }
+            @if (isDone(p)) {
+              <button type="button" (click)="duplicate()" [disabled]="working()"><mat-icon aria-hidden="true">content_copy</mat-icon>Duplicate as draft</button>
+            }
+          </div>
+
+          @if (!isDone(p) || justPublishedId() === p.id) {
+            <div class="pub stack">
+              <h3>Publish</h3>
+              <app-publish-panel [post]="p" [blocker]="selectedBlocker()" (published)="onPublished($event)" />
+            </div>
+          }
+
+          @if (p.status === 'Draft' || rescheduling()) {
+            <div class="sched stack">
+              <h3>{{ p.status === 'Draft' ? 'Choose when it goes out' : 'Move to a new time' }}</h3>
+              @if (selectedBlocker(); as why) {
+                <p class="small muted">{{ why }}</p>
+              } @else {
+                <app-schedule-form [initial]="selectedStart()" [busy]="working()" [cancellable]="rescheduling()"
+                                   [submitLabel]="p.status === 'Draft' ? 'Schedule post' : 'Save new time'"
+                                   (submitted)="schedule($event)" (cancelled)="rescheduling.set(false)" />
+              }
+            </div>
+          }
+        </section>
+      }
+
+      <section class="card stack drafts" aria-labelledby="drafts-title">
+        <div class="row"><h2 id="drafts-title">Drafts</h2><span class="spacer"></span><span class="badge plain">{{ drafts().length }}</span></div>
+        <p class="small muted">Drafts have no date yet. Pick one to schedule it.</p>
+        @for (d of drafts(); track d.id) {
+          <button type="button" class="draft" [class.sel]="selected()?.id === d.id" (click)="select(d)">
+            <span class="platform-dot" [class]="d.platform" aria-hidden="true">{{ d.platform[0] }}</span>
+            <span class="meta"><span class="t">{{ titleOf(d) }}</span><span class="small muted">{{ d.campaignName ?? 'No campaign' }}</span></span>
+          </button>
+        } @empty {
+          <p class="small muted">No drafts{{ platform() === 'all' ? '' : ' for ' + platform() }}. <a routerLink="/studio">Create content</a> to add some.</p>
+        }
+      </section>
+    </aside>
+  </div>
+</div>

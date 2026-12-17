@@ -13,6 +13,7 @@ import {
 } from '../../core/models';
 import { MediaService } from '../../core/media.service';
 import { PlanStateService } from '../../core/plan-state.service';
+import { ToastService } from '../../core/toast.service';
 import { asJpegFile, frameAt, frameOf } from '../../core/video-frame';
 import { composeText, parseHashtags } from '../../core/post-text';
 import { StudioStateService } from '../../core/studio-state.service';
@@ -22,6 +23,7 @@ import { FacebookPreviewComponent } from '../../shared/previews/facebook-preview
 import { InstagramPreviewComponent } from '../../shared/previews/instagram-preview.component';
 import { PublishPanelComponent } from '../../shared/publish-panel.component';
 import { ScheduleFormComponent, ScheduleValue } from '../../shared/schedule-form.component';
+import { StudioTabsComponent } from '../../shared/studio-tabs.component';
 
 const MAX_HASHTAGS = 30;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -42,7 +44,7 @@ const SOURCE_LABELS: Record<ContentSource, string | null> = {
  */
 @Component({
   selector: 'app-composer-page',
-  imports: [ReactiveFormsModule, RouterLink, MatIconModule, MatProgressSpinnerModule, InstagramPreviewComponent, FacebookPreviewComponent, ScheduleFormComponent, PublishPanelComponent],
+  imports: [ReactiveFormsModule, RouterLink, MatIconModule, MatProgressSpinnerModule, InstagramPreviewComponent, FacebookPreviewComponent, ScheduleFormComponent, PublishPanelComponent, StudioTabsComponent],
   templateUrl: './composer.page.html',
   styleUrl: './composer.page.scss',
 })
@@ -50,6 +52,7 @@ export class ComposerPage implements HasUnsavedChanges {
   private readonly api = inject(ApiService);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
   private readonly accounts = inject(AccountStateService);
   private readonly studio = inject(StudioStateService);
   private readonly media = inject(MediaService);
@@ -60,6 +63,8 @@ export class ComposerPage implements HasUnsavedChanges {
   /** The post being edited. It changes without a new page when someone moves from one saved post to another. */
   protected readonly id = signal<string | null>(this.route.snapshot.paramMap.get('id'));
   protected readonly platforms = PLATFORMS;
+  /** True on the studio's Manual post tab (/studio/manual): a blank post written by hand, with the studio tabs on top. */
+  protected readonly manual = this.route.snapshot.data['manual'] === true;
 
   protected readonly form = this.fb.group({
     platform: this.fb.control<SocialPlatform>('Instagram'),
@@ -78,8 +83,8 @@ export class ComposerPage implements HasUnsavedChanges {
   protected readonly loading = signal(!!this.id());
   protected readonly loadError = signal<string | null>(null);
   protected readonly saving = signal(false);
-  protected readonly error = signal<string | null>(null);
-  protected readonly notice = signal<string | null>(null);
+  protected readonly error = this.toast.slot('error');
+  protected readonly notice = this.toast.slot('success');
   protected readonly confirmDelete = signal(false);
   protected readonly working = signal(false);
 
@@ -90,7 +95,7 @@ export class ComposerPage implements HasUnsavedChanges {
   protected readonly imagePreview = signal<string | null>(null);
   protected readonly imageInfo = signal<{ width: number; height: number; sizeBytes: number | null } | null>(null);
   protected readonly uploading = signal(false);
-  protected readonly imageError = signal<string | null>(null);
+  protected readonly imageError = this.toast.slot('error');
   protected readonly dragging = signal(false);
   protected readonly maxImageMb = MAX_IMAGE_BYTES / 1_048_576;
   /** Pictures uploaded during this edit that no saved post uses yet. They are deleted again if replaced, removed or discarded. */
@@ -104,7 +109,7 @@ export class ComposerPage implements HasUnsavedChanges {
   protected readonly videoUrl = signal<string | null>(null);
   protected readonly videoInfo = signal<{ width: number; height: number; seconds: number; sizeBytes: number | null } | null>(null);
   protected readonly videoUploading = signal(false);
-  protected readonly videoError = signal<string | null>(null);
+  protected readonly videoError = this.toast.slot('error');
   protected readonly videoWarnings = signal<string[]>([]);
   protected readonly videoDragging = signal(false);
   protected readonly coverBusy = signal(false);
@@ -121,7 +126,7 @@ export class ComposerPage implements HasUnsavedChanges {
   // ---------- schedule ----------
   protected readonly scheduleOpen = signal(false);
   protected readonly scheduling = signal(false);
-  protected readonly scheduleError = signal<string | null>(null);
+  protected readonly scheduleError = this.toast.slot('error');
 
   /** From the Content Studio, for a new post only. */
   private readonly seed = this.id() ? null : this.takeSeed();
@@ -243,8 +248,8 @@ export class ComposerPage implements HasUnsavedChanges {
   // ---------- AI rewrites ----------
   protected readonly assisting = signal(false);
   protected readonly assist = signal<StudioResult | null>(null);
-  protected readonly assistError = signal<string | null>(null);
-  protected readonly assistInfo = signal<string | null>(null);
+  protected readonly assistError = this.toast.slot('error');
+  protected readonly assistInfo = this.toast.slot('info');
   protected readonly tonePicker = signal(false);
   protected readonly tones: { value: VariationStyle; label: string }[] = [
     { value: 'friendly', label: 'Friendly' },

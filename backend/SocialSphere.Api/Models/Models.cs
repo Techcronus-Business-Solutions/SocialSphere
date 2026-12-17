@@ -39,7 +39,14 @@ public sealed class StoredAccount
     /// <summary>Facebook Page ID, or Instagram professional account (IG user) ID.</summary>
     public string AccountId { get; set; } = "";
     public string? ProtectedAccessToken { get; set; }
+    /// <summary>
+    /// The long-lived user token the Page token was made from, encrypted like the Page token. It lets the backend get a
+    /// fresh Page token if the saved one stops working. Never returned by the API.
+    /// </summary>
+    public string? ProtectedUserToken { get; set; }
     public DateTimeOffset? TokenUpdatedAt { get; set; }
+    /// <summary>When Meta says the saved token stops working, if it said. Null means no end date was reported.</summary>
+    public DateTimeOffset? TokenExpiresAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public VerificationResult Verification { get; set; } = new();
@@ -55,4 +62,6 @@ public sealed class VerificationResult
     /// <summary>False when Meta could not tell us which permissions the token has.</summary>
     public bool PermissionsConfirmed { get; set; }
     public string? Error { get; set; }
+    /// <summary>True when the check failed only because Meta couldn't be reached (offline, timeout), not because of the token.</summary>
+    public bool Unreachable { get; set; }
 }

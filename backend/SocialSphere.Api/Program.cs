@@ -121,6 +121,13 @@ builder.Services.AddHttpClient<MetaGraphClient>(http =>
 // Everything below reads or writes the signed-in user's rows, so it lives for one request.
 builder.Services.AddScoped<AccountStore>();
 builder.Services.AddScoped<AccountStatusService>();
+// Keeps the Facebook token alive: renews it, re-checks it when someone signs in, and every few hours in the background
+// (Meta__TokenCheckHours, 0 = off). Only active while Meta__LivePublishingEnabled is true.
+builder.Services.AddScoped<MetaTokenKeeper>();
+builder.Services.AddSingleton<TokenKeepAliveService>();
+// "Connect with Facebook": the one-time login state and the Pages on offer while the person picks one (memory only).
+builder.Services.AddSingleton<FacebookLoginStore>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<TokenKeepAliveService>());
 builder.Services.AddScoped<PublishLog>();
 builder.Services.AddScoped<PublishingService>();
 builder.Services.AddScoped<PostPublisher>();

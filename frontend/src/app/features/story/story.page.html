@@ -1,8 +1,6 @@
 <div class="page">
   <app-studio-tabs />
 
-  @if (notice(); as n) { <div class="alert ok" role="status">{{ n }}</div> }
-
   @if (loading()) {
     <div class="state" role="status"><mat-spinner diameter="28" /><span class="muted">Loading the story…</span></div>
   } @else if (loadError(); as e) {
@@ -72,8 +70,6 @@
           </div>
         </div>
 
-        @if (genError(); as e) { <div class="alert bad" role="alert">{{ e }}</div> }
-
         <div class="row">
           <button type="button" class="primary wide" (click)="generate()" [disabled]="generating()">
             @if (generating()) { <mat-spinner diameter="18" /> Writing your story… } @else { <mat-icon aria-hidden="true">auto_awesome</mat-icon> Write my story }
@@ -92,7 +88,6 @@
             <span class="badge plain" [class.warn]="storyLimit() !== null && l.length >= storyLimit()!">{{ l.length }}@if (storyLimit() !== null) { of {{ storyLimit() }} }</span>
           }
         </div>
-        @if (listError(); as e) { <div class="alert bad" role="alert">{{ e }}</div> }
         @if (list() === null) {
           <div class="state" role="status"><mat-spinner diameter="24" /><span class="muted">Loading…</span></div>
         } @else if (list()!.length === 0) {
@@ -393,7 +388,6 @@
                 <input #bgPicture type="file" class="visually-hidden" accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-hidden="true" (change)="chooseBackgroundPicture(bgPicture)" />
                 <input #bgVideo type="file" class="visually-hidden" accept="video/mp4,video/quicktime,.mp4,.mov" tabindex="-1" aria-hidden="true" (change)="chooseBackgroundVideo(bgVideo)" />
                 @if (mediaBusy()) { <div class="row small" role="status"><mat-spinner diameter="16" /><span class="muted">Uploading…</span></div> }
-                @if (mediaError(); as m) { <div class="alert warn small" role="status">{{ m }}</div> }
               </section>
 
               <section class="stack" aria-label="Slide actions">

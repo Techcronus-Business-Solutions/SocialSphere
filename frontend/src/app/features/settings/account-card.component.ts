@@ -3,6 +3,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { AccountStateService } from '../../core/account-state.service';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { AccountStatus, PublishResult, SocialPlatform } from '../../core/models';
+import { ToastService } from '../../core/toast.service';
 import { ZonedDatePipe } from '../../shared/zoned-date.pipe';
 
 const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint: string; steps: string[] }> = {
@@ -19,11 +20,12 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
   Facebook: {
     idLabel: 'Facebook Page ID',
     idHint: 'Shown under Page settings → About, or returned by /me/accounts.',
-    tokenHint: 'A Page access token with pages_manage_posts and pages_read_engagement.',
+    tokenHint:
+      'A user token with pages_manage_posts, pages_read_engagement and pages_show_list. The server turns it into a long-lived Page token and renews it when you sign in. A Page access token also works.',
     steps: [
       'In a Meta app, use Graph API Explorer to get a user token with pages_manage_posts, pages_read_engagement and pages_show_list.',
-      'Call /me/accounts. Each Page there has its ID and a Page access token.',
-      'Paste the Page ID and the Page access token here. For a long-lived demo, exchange it for a long-lived token first.',
+      'Paste the Page ID and that user token here. The server swaps it for a long-lived Page token and keeps it live (the server needs Meta__AppId and Meta__AppSecret set).',
+      'Already have a long-lived Page access token from /me/accounts? Paste that instead and it is used as it is.',
     ],
   },
 };
@@ -115,9 +117,6 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
           <div class="alert ok">Ready. Posts you publish to {{ a.platform }} will go live.</div>
         }
 
-        @if (message()) {
-          <div class="alert" [class]="messageKind()">{{ message() }}</div>
-        }
 
         @if (testOpen()) {
           <div class="confirm stack" role="group" aria-label="Confirm test post">
@@ -157,8 +156,30 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
           }
         }
 
+        @if (a.platform === 'Facebook') {
+          @if (!a.configured) {
+            <p class="muted small">
+              Approve SocialSphere on Facebook once. The server then keeps the connection alive, so nothing is pasted and
+              you don't need Meta's Graph API Explorer.
+            </p>
+          }
+          @if (loginUnavailable()) {
+            <p class="alert warn small">
+              Connect with Facebook needs <span class="mono">Meta__AppId</span> and <span class="mono">Meta__AppSecret</span>
+              set on the server (see the README), then restart the API.
+            </p>
+          }
+        }
+
         <footer class="row">
-          <button class="primary" (click)="startEdit()">{{ a.configured ? 'Edit' : 'Set up ' + a.platform }}</button>
+          @if (a.platform === 'Facebook') {
+            <button class="primary" (click)="connectFacebook()" [disabled]="!!busy() || loginUnavailable()">
+              {{ busy() === 'connect' ? 'Opening Facebook…' : a.configured ? 'Reconnect with Facebook' : 'Connect with Facebook' }}
+            </button>
+            <button (click)="startEdit()" [disabled]="!!busy()">{{ a.configured ? 'Edit manually' : 'Set up manually' }}</button>
+          } @else {
+            <button class="primary" (click)="startEdit()">{{ a.configured ? 'Edit' : 'Set up ' + a.platform }}</button>
+          }
           @if (a.configured) {
             <button (click)="verify()" [disabled]="busy() || !a.hasAccessToken">
               {{ busy() === 'verify' ? 'Checking with Meta…' : 'Verify connection' }}
@@ -206,9 +227,6 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
             <p class="muted small">No credentials? Skip this. The app keeps working with labeled demo content and simulated publishing.</p>
           </details>
 
-          @if (message()) {
-            <div class="alert" [class]="messageKind()">{{ message() }}</div>
-          }
 
           <footer class="row">
             <button class="primary" type="submit" [disabled]="form.invalid || !!busy()">
@@ -244,17 +262,18 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
 export class AccountCardComponent {
   private readonly api = inject(ApiService);
   private readonly state = inject(AccountStateService);
+  private readonly toast = inject(ToastService);
   private readonly fb = inject(NonNullableFormBuilder);
 
   readonly account = input.required<AccountStatus>();
   readonly help = computed(() => HELP[this.account().platform]);
+  /** True once the server has said it has no Meta app ID and secret, which "Connect with Facebook" needs. */
+  readonly loginUnavailable = computed(() => this.state.system()?.appCredentialsConfigured === false);
 
   readonly editing = signal(false);
-  readonly busy = signal<'save' | 'verify' | 'remove' | 'test' | null>(null);
+  readonly busy = signal<'save' | 'verify' | 'remove' | 'test' | 'connect' | null>(null);
   readonly testOpen = signal(false);
   readonly testResult = signal<PublishResult | null>(null);
-  readonly message = signal<string | null>(null);
-  readonly messageKind = signal<'ok' | 'bad' | 'info'>('info');
 
   readonly form = this.fb.group({
     displayName: ['', [Validators.required, Validators.maxLength(100)]],
@@ -265,7 +284,6 @@ export class AccountCardComponent {
   startEdit(): void {
     const a = this.account();
     this.form.reset({ displayName: a.displayName ?? '', accountId: a.accountId ?? '', accessToken: '' });
-    this.message.set(null);
     this.testResult.set(null);
     this.testOpen.set(false);
     this.editing.set(true);
@@ -299,7 +317,6 @@ export class AccountCardComponent {
 
   verify(): void {
     this.busy.set('verify');
-    this.message.set(null);
     this.api.verifyAccount(this.account().platform).subscribe({
       next: (status) => {
         this.state.upsert(status);
@@ -313,8 +330,28 @@ export class AccountCardComponent {
     });
   }
 
+  /** Opens Facebook's approval screen. The server makes the one-time state; the browser is only sent there and back. */
+  connectFacebook(): void {
+    if (this.busy()) return;
+    this.busy.set('connect');
+    this.api.startFacebookLogin().subscribe({
+      next: ({ url }) => {
+        // Only ever leave for Facebook itself, whatever the server answered.
+        if (!/^https:\/\/www\.facebook\.com\//.test(url)) {
+          this.busy.set(null);
+          this.flash('The server gave an unexpected address, so Facebook was not opened.', 'bad');
+          return;
+        }
+        window.location.assign(url);
+      },
+      error: (e) => {
+        this.busy.set(null);
+        this.flash(errorMessage(e), 'bad');
+      },
+    });
+  }
+
   openTest(): void {
-    this.message.set(null);
     this.testResult.set(null);
     this.testOpen.set(true);
   }
@@ -337,7 +374,12 @@ export class AccountCardComponent {
   }
 
   remove(): void {
-    if (!confirm(`Remove the ${this.account().platform} account and delete its stored token?`)) return;
+    this.toast
+      .confirm(`Remove the ${this.account().platform} account and delete its stored token?`, 'Remove')
+      .subscribe((yes) => { if (yes) this.removeNow(); });
+  }
+
+  private removeNow(): void {
     this.busy.set('remove');
     this.api.removeAccount(this.account().platform).subscribe({
       next: (status) => {
@@ -353,7 +395,6 @@ export class AccountCardComponent {
   }
 
   private flash(text: string, kind: 'ok' | 'bad' | 'info'): void {
-    this.messageKind.set(kind);
-    this.message.set(text);
+    this.toast.show(text, kind === 'ok' ? 'success' : kind === 'bad' ? 'error' : 'info');
   }
 }

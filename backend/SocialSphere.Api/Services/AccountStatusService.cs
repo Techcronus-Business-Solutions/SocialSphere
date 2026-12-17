@@ -53,6 +53,19 @@ public sealed class AccountStatusService(AccountStore store, IOptions<MetaOption
                 notices.Add($"Missing permissions: {string.Join(", ", missing)}.");
         }
 
+        // When Meta ends this connection's access. The server renews what it can, but Meta only extends the "data access"
+        // date when the person signs in to Facebook again, so a new user token has to be saved before that day.
+        if (hasToken && v.State != VerificationState.Failed && acc.TokenExpiresAt is { } ends)
+        {
+            var left = ends - DateTimeOffset.UtcNow;
+            if (left <= TimeSpan.Zero)
+                notices.Add($"Facebook's access for this connection ended on {ends:d MMM yyyy}. Click Reconnect with Facebook (or save a new user token).");
+            else if (left < TimeSpan.FromDays(7))
+                notices.Add($"Facebook's access for this connection ends on {ends:d MMM yyyy}. Click Reconnect with Facebook before then (or save a new user token).");
+        }
+        if (platform == SocialPlatform.Facebook && hasToken && options.Value.LivePublishingEnabled && !options.Value.HasAppCredentials)
+            notices.Add("Meta__AppId and Meta__AppSecret aren't set on the server, so this token can't be renewed automatically. Add them, restart the API, then click Reconnect with Facebook.");
+
         if (!options.Value.LivePublishingEnabled)
             notices.Add("Live publishing is turned off on the server (Meta:LivePublishingEnabled = false). Publishing is simulated.");
 

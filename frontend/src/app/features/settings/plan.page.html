@@ -4,7 +4,6 @@
     <p class="muted">What your plan includes and how much of it you’ve used. Billing is simulated: nothing is charged and no card is collected.</p>
   </header>
 
-  @if (notice(); as n) { <div class="alert ok" role="status">{{ n }}</div> }
   @if (error(); as e) {
     <div class="alert bad" role="alert"><span>{{ e }}</span>@if (!status()) { <button type="button" (click)="refresh()">Try again</button> }</div>
   }

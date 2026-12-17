@@ -2,13 +2,14 @@ import { Component } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
-/** Switches between the two halves of the AI Content Studio: writing posts and making stories. */
+/** Switches between the parts of the AI Content Studio: AI-written posts, posts written by hand, and stories. */
 @Component({
   selector: 'app-studio-tabs',
   imports: [RouterLink, RouterLinkActive, MatIconModule],
   template: `
     <nav class="tabs" aria-label="AI Content Studio sections">
-      <a routerLink="/studio" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"><mat-icon aria-hidden="true">edit_note</mat-icon>Posts</a>
+      <a routerLink="/studio" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"><mat-icon aria-hidden="true">auto_awesome</mat-icon>AI posts</a>
+      <a routerLink="/studio/manual" routerLinkActive="active"><mat-icon aria-hidden="true">edit_note</mat-icon>Manual post</a>
       <a routerLink="/studio/story" routerLinkActive="active"><mat-icon aria-hidden="true">auto_stories</mat-icon>Stories <span class="new">New</span></a>
     </nav>
   `,

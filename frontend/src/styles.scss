@@ -168,6 +168,16 @@ button:not(.mat-mdc-button-base):disabled { opacity: 0.55; cursor: not-allowed; 
 .platform-dot.Instagram { background: var(--ig); }
 .platform-dot.Facebook { background: var(--fb); }
 
+/* ---------- toasts (snack bar) ---------- */
+.mat-mdc-snack-bar-container.toast {
+  --mat-snack-bar-container-color: var(--brand-ink);
+  --mat-snack-bar-supporting-text-color: #fff;
+  --mat-snack-bar-button-color: #ffd0e3;
+}
+.mat-mdc-snack-bar-container.toast-success { --mat-snack-bar-container-color: #14613a; --mat-snack-bar-button-color: #d9f5e5; }
+.mat-mdc-snack-bar-container.toast-warn { --mat-snack-bar-container-color: #7a4d00; --mat-snack-bar-button-color: #ffe9b8; }
+.mat-mdc-snack-bar-container.toast-error { --mat-snack-bar-container-color: #8f1a10; --mat-snack-bar-button-color: #ffd9d4; }
+
 /* ---------- accessibility ---------- */
 :focus-visible { outline: 2px solid var(--mat-sys-primary); outline-offset: 2px; }
 .mat-mdc-list-item.mdc-list-item--activated, .mat-mdc-list-item[aria-current='page'] { font-weight: 600; }

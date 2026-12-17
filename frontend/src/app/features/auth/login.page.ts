@@ -11,6 +11,7 @@ import { ApiService, errorMessage } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { HealthService } from '../../core/health.service';
 import { AuthOptions } from '../../core/models';
+import { ToastService } from '../../core/toast.service';
 
 type Busy = 'password' | 'demo' | null;
 
@@ -27,12 +28,13 @@ export class LoginPage implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(NonNullableFormBuilder);
+  private readonly toast = inject(ToastService);
   protected readonly health = inject(HealthService);
 
   protected readonly appName = environment.appName;
   protected readonly options = signal<AuthOptions | null>(null);
   protected readonly busy = signal<Busy>(null);
-  protected readonly error = signal<string | null>(null);
+  protected readonly error = this.toast.slot('error');
   protected readonly showPassword = signal(false);
 
   protected readonly form = this.fb.group({

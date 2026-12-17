@@ -54,6 +54,9 @@ public sealed class AccountStore
         {
             row.ProtectedAccessToken = _protector.Protect(req.AccessToken.Trim());
             row.TokenUpdatedAtUtc = DateTime.UtcNow;
+            // A token the person pastes starts a new chain: what we kept to renew the old one no longer applies.
+            row.ProtectedUserToken = null;
+            row.TokenExpiresAtUtc = null;
             tokenChanged = true;
         }
 
@@ -65,6 +68,30 @@ public sealed class AccountStore
         return ToStored(row);
     }
 
+    /// <summary>
+    /// Saves a Page picked through "Connect with Facebook": the Page, its token, and the long-lived user token kept to
+    /// renew it, all in one write. Whatever was verified before no longer applies, so the caller checks the account next.
+    /// </summary>
+    public async Task SaveConnectedAsync(SocialPlatform platform, string displayName, string accountId, string pageToken, string userToken, CancellationToken ct = default)
+    {
+        var uid = _current.Id;
+        var row = await _db.SocialAccounts.FirstOrDefaultAsync(a => a.UserId == uid && a.Platform == platform, ct);
+        if (row is null)
+        {
+            row = new SocialAccount { Id = Guid.NewGuid(), UserId = uid, Platform = platform };
+            _db.SocialAccounts.Add(row);
+        }
+
+        row.DisplayName = displayName.Trim();
+        row.ExternalAccountId = accountId.Trim();
+        row.ProtectedAccessToken = _protector.Protect(pageToken);
+        row.ProtectedUserToken = _protector.Protect(userToken);
+        row.TokenUpdatedAtUtc = DateTime.UtcNow;
+        row.TokenExpiresAtUtc = null;
+        ApplyVerification(row, new VerificationResult());
+        await _db.SaveChangesAsync(ct);
+    }
+
     public async Task UpdateVerificationAsync(SocialPlatform platform, VerificationResult result, CancellationToken ct = default)
     {
         var uid = _current.Id;
@@ -72,6 +99,47 @@ public sealed class AccountStore
         if (row is null) return;
         ApplyVerification(row, result);
         await _db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Stores the tokens made by a renewal: the Page token that posts, the long-lived user token it came from and when the
+    /// Page token ends (null if it doesn't). The verification result is left alone; the caller checks the account next.
+    /// </summary>
+    public async Task SaveTokensAsync(SocialPlatform platform, string pageToken, string userToken, DateTimeOffset? pageTokenEndsAt, CancellationToken ct = default)
+    {
+        var row = await FindAsync(platform, ct);
+        if (row is null) return;
+        row.ProtectedAccessToken = _protector.Protect(pageToken);
+        row.ProtectedUserToken = _protector.Protect(userToken);
+        row.TokenExpiresAtUtc = pageTokenEndsAt?.UtcDateTime;
+        row.TokenUpdatedAtUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Replaces only the long-lived user token (the one kept for renewals).</summary>
+    public async Task SaveUserTokenAsync(SocialPlatform platform, string userToken, CancellationToken ct = default)
+    {
+        var row = await FindAsync(platform, ct);
+        if (row is null) return;
+        row.ProtectedUserToken = _protector.Protect(userToken);
+        await _db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Records when Meta says the saved token ends (null when it reports no end date).</summary>
+    public async Task SetTokenExpiryAsync(SocialPlatform platform, DateTimeOffset? endsAt, CancellationToken ct = default)
+    {
+        var row = await FindAsync(platform, ct);
+        if (row is null) return;
+        var value = endsAt?.UtcDateTime;
+        if (row.TokenExpiresAtUtc == value) return;
+        row.TokenExpiresAtUtc = value;
+        await _db.SaveChangesAsync(ct);
+    }
+
+    private Task<SocialAccount?> FindAsync(SocialPlatform platform, CancellationToken ct)
+    {
+        var uid = _current.Id;
+        return _db.SocialAccounts.FirstOrDefaultAsync(a => a.UserId == uid && a.Platform == platform, ct);
     }
 
     public async Task<bool> DeleteAsync(SocialPlatform platform, CancellationToken ct = default)
@@ -97,6 +165,18 @@ public sealed class AccountStore
         }
     }
 
+    /// <summary>Decrypts the long-lived user token kept for renewals, or null if there is none or it can't be read.</summary>
+    public string? UnprotectUserToken(StoredAccount account)
+    {
+        if (string.IsNullOrEmpty(account.ProtectedUserToken)) return null;
+        try { return _protector.Unprotect(account.ProtectedUserToken); }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "The saved renewal token for {Platform} could not be decrypted.", account.Platform);
+            return null;
+        }
+    }
+
     // ---------- mapping between the table row and the service model ----------
 
     private static StoredAccount ToStored(SocialAccount a) => new()
@@ -105,7 +185,9 @@ public sealed class AccountStore
         DisplayName = a.DisplayName,
         AccountId = a.ExternalAccountId,
         ProtectedAccessToken = a.ProtectedAccessToken,
+        ProtectedUserToken = a.ProtectedUserToken,
         TokenUpdatedAt = Utc(a.TokenUpdatedAtUtc),
+        TokenExpiresAt = Utc(a.TokenExpiresAtUtc),
         CreatedAt = Utc(a.CreatedAtUtc) ?? default,
         UpdatedAt = Utc(a.UpdatedAtUtc) ?? default,
         Verification = new VerificationResult

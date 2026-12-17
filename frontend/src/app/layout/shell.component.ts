@@ -48,7 +48,9 @@ export class ShellComponent implements OnInit {
     { path: '/studio', label: 'AI Content Studio', icon: 'auto_awesome' },
     { path: '/calendar', label: 'Content Calendar', icon: 'calendar_month' },
     { path: '/analytics', label: 'Analytics', icon: 'monitoring' },
-    { path: '/advisor', label: 'Growth Advisor', icon: 'tips_and_updates' },
+    // Growth Advisor is switched off for now (planned for a later release). To bring it back, uncomment this line, the
+    // /advisor route in app.routes.ts, and the two links in dashboard.page.html and analytics.page.html.
+    // { path: '/advisor', label: 'Growth Advisor', icon: 'tips_and_updates' },
   ];
   protected readonly secondaryNav: NavItem[] = [
     { path: '/settings/accounts', label: 'Social accounts', icon: 'link' },

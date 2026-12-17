@@ -127,6 +127,7 @@ internal sealed class SocialAccountConfiguration : IEntityTypeConfiguration<Soci
         b.Property(x => x.DisplayName).HasMaxLength(100).IsRequired();
         b.Property(x => x.ExternalAccountId).HasMaxLength(30).IsRequired();
         b.Property(x => x.ProtectedAccessToken).HasMaxLength(8000);
+        b.Property(x => x.ProtectedUserToken).HasMaxLength(8000);
         b.Property(x => x.VerificationState).HasConversion<string>().HasMaxLength(20);
         b.Property(x => x.RemoteName).HasMaxLength(200);
         b.Property(x => x.GrantedPermissions).HasColumnType("text[]");

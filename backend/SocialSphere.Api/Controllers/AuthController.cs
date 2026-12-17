@@ -9,6 +9,7 @@ using SocialSphere.Api.Infrastructure;
 using SocialSphere.Api.Models;
 using SocialSphere.Api.Options;
 using SocialSphere.Api.Persistence;
+using SocialSphere.Api.Services;
 
 namespace SocialSphere.Api.Controllers;
 
@@ -24,6 +25,7 @@ public sealed class AuthController(
     IOptions<RegistrationOptions> registration,
     RegistrationThrottle registrationThrottle,
     DemoDataService demoData,
+    TokenKeepAliveService tokenKeepAlive,
     TimeProvider time,
     ILogger<AuthController> logger) : ControllerBase
 {
@@ -68,6 +70,8 @@ public sealed class AuthController(
             await db.SaveChangesAsync(ct);
         }
 
+        // Make sure the Facebook connection is live now that someone is here (renews the token if it is running out).
+        await tokenKeepAlive.CheckOnSignInAsync(user.Id, ct);
         return IssueToken(user);
     }
 
@@ -171,6 +175,7 @@ public sealed class AuthController(
                 title: "The demo account hasn't been created yet. Check the API log; the database may not be ready.",
                 statusCode: StatusCodes.Status503ServiceUnavailable);
 
+        await tokenKeepAlive.CheckOnSignInAsync(user.Id, ct);
         return IssueToken(user);
     }
 

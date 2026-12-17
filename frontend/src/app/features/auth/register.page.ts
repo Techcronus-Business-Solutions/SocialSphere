@@ -12,6 +12,7 @@ import { ApiService, errorMessage } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AuthOptions, Plan, PlanTier } from '../../core/models';
 import { PlanStateService, RIGHTS, Right, fmt, priceLabel } from '../../core/plan-state.service';
+import { ToastService } from '../../core/toast.service';
 import { zoneOptions } from '../../core/time-zones';
 
 type TextField = 'displayName' | 'email' | 'organizationName' | 'password' | 'timeZone';
@@ -36,12 +37,13 @@ export class RegisterPage implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(NonNullableFormBuilder);
+  private readonly toast = inject(ToastService);
   protected readonly plans = inject(PlanStateService);
 
   protected readonly appName = environment.appName;
   protected readonly options = signal<AuthOptions | null>(null);
   protected readonly busy = signal(false);
-  protected readonly error = signal<string | null>(null);
+  protected readonly error = this.toast.slot('error');
   protected readonly showPassword = signal(false);
   protected readonly rights = RIGHTS;
   protected readonly fmt = fmt;

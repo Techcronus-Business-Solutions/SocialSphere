@@ -40,12 +40,6 @@
   @if (error(); as e) {
     <div class="alert bad" role="alert"><span>{{ e }}</span><div><button type="button" (click)="reload()">Try again</button></div></div>
   }
-  @if (notice(); as n) {
-    <div class="alert ok" role="status">
-      <span>{{ n }}</span>
-      @if (noticeLink(); as link) { <a [href]="link" target="_blank" rel="noopener noreferrer">View the post on Facebook</a> }
-    </div>
-  }
 
   <div class="layout">
     <!-- ================= Calendar ================= -->
@@ -155,8 +149,6 @@
           @if (isDone(p) && p.status === 'Published') {
             <p class="small muted">Published live to {{ p.platform }}. The link is in Publish history.</p>
           }
-
-          @if (panelError(); as e) { <div class="alert bad small" role="alert">{{ e }}</div> }
 
           <div class="row">
             <a class="btn primary" [routerLink]="['/composer', p.id]"><mat-icon aria-hidden="true">edit</mat-icon>{{ isDone(p) ? 'Open' : 'Open in composer' }}</a>

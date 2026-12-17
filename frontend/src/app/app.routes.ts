@@ -49,6 +49,14 @@ export const routes: Routes = [
         loadComponent: () => import('./features/story/story.page').then((m) => m.StoryPage),
       },
       {
+        // Manual studio: the same post composer, opened blank from the studio tabs, for writing a post by hand.
+        path: 'studio/manual',
+        title: 'Manual post · SocialSphere AI',
+        data: { heading: 'AI Content Studio', manual: true },
+        canDeactivate: [unsavedChangesGuard],
+        loadComponent: () => import('./features/composer/composer.page').then((m) => m.ComposerPage),
+      },
+      {
         path: 'composer/new',
         title: 'New post · SocialSphere AI',
         data: { heading: 'Post Composer' },
@@ -74,12 +82,14 @@ export const routes: Routes = [
         data: { heading: 'Analytics' },
         loadComponent: () => import('./features/analytics/analytics.page').then((m) => m.AnalyticsPage),
       },
-      {
-        path: 'advisor',
-        title: 'Growth Advisor · SocialSphere AI',
-        data: { heading: 'AI Growth Advisor' },
-        loadComponent: () => import('./features/advisor/advisor.page').then((m) => m.AdvisorPage),
-      },
+      // Growth Advisor is switched off for now (planned for a later release). Uncomment to bring the page back; the page
+      // itself is in features/advisor/. While this is commented out, /advisor falls through to the dashboard.
+      // {
+      //   path: 'advisor',
+      //   title: 'Growth Advisor · SocialSphere AI',
+      //   data: { heading: 'AI Growth Advisor' },
+      //   loadComponent: () => import('./features/advisor/advisor.page').then((m) => m.AdvisorPage),
+      // },
       {
         path: 'settings/accounts',
         title: 'Social accounts · SocialSphere AI',

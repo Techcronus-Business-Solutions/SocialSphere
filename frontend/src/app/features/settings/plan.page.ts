@@ -8,6 +8,7 @@ import { ApiService, errorMessage } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { Plan, PlanLimits, PlanStatus, PlanTier, UsageItem } from '../../core/models';
 import { PlanStateService, RIGHTS, Right, fmt, priceLabel } from '../../core/plan-state.service';
+import { ToastService } from '../../core/toast.service';
 
 const TIER_ORDER: PlanTier[] = ['Demo', 'Enterprise', 'Organization'];
 
@@ -32,12 +33,13 @@ const LIMIT_OF: Record<UsageItem['key'], (l: PlanLimits) => number> = {
 export class PlanPage implements OnInit {
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
+  private readonly toast = inject(ToastService);
   protected readonly plans = inject(PlanStateService);
 
   protected readonly status = signal<PlanStatus | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
-  protected readonly notice = signal<string | null>(null);
+  protected readonly notice = this.toast.slot('success');
 
   /** The plan the person is thinking about switching to (shows the confirmation), and what they've ticked. */
   protected readonly target = signal<PlanTier | null>(null);

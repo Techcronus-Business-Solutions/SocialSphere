@@ -10,6 +10,7 @@ import {
   addDays, addMonths, dayNumber, longDay, monthGrid, monthTitle, sameMonth, weekDays, weekTitle, WEEKDAYS, Ymd,
 } from '../../core/calendar-grid';
 import { CalendarWindow, Post, PostPublishResult, ScheduleInput, SocialPlatform } from '../../core/models';
+import { ToastService } from '../../core/toast.service';
 import { StudioStateService } from '../../core/studio-state.service';
 import { formatInZone, localInputs, safeZone, ymdInZone, zoneOffsetLabel } from '../../core/time';
 import { MediaImageComponent } from '../../shared/media-image.component';
@@ -46,6 +47,7 @@ export class CalendarPage {
   private readonly route = inject(ActivatedRoute);
   private readonly studio = inject(StudioStateService);
   private readonly accounts = inject(AccountStateService);
+  private readonly toast = inject(ToastService);
 
   protected readonly weekdays = WEEKDAYS;
   protected readonly dayNumber = dayNumber;
@@ -67,9 +69,8 @@ export class CalendarPage {
   protected readonly data = signal<CalendarWindow | null>(null);
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
-  protected readonly notice = signal<string | null>(null);
+  protected readonly notice = this.toast.slot('success');
   /** A link to show beside the notice (the live post on Facebook). */
-  protected readonly noticeLink = signal<string | null>(null);
   /** Keeps the publish result in the side panel after the post has moved to Published. */
   protected readonly justPublishedId = signal<string | null>(null);
   protected readonly system = this.accounts.system;
@@ -125,7 +126,7 @@ export class CalendarPage {
   });
   protected readonly rescheduling = signal(false);
   protected readonly working = signal(false);
-  protected readonly panelError = signal<string | null>(null);
+  protected readonly panelError = this.toast.slot('error');
 
   protected readonly selectedWhen = computed(() => {
     const p = this.selected();
@@ -258,7 +259,6 @@ export class CalendarPage {
     this.rescheduling.set(false);
     this.panelError.set(null);
     this.notice.set(null);
-    this.noticeLink.set(null);
   }
 
   protected closePanel(): void {
@@ -270,8 +270,11 @@ export class CalendarPage {
   // ---------- changing a post ----------
   protected onPublished(r: PostPublishResult): void {
     this.justPublishedId.set(r.post.id);
-    this.notice.set(r.result.simulated ? 'Published in simulation mode. Nothing was posted.' : 'Published live.');
-    this.noticeLink.set(r.result.permalinkHint);
+    this.toast.show(
+      r.result.simulated ? 'Published in simulation mode. Nothing was posted.' : 'Published live.',
+      r.result.simulated ? 'info' : 'success',
+      r.result.permalinkHint ? { label: 'View post', url: r.result.permalinkHint } : undefined,
+    );
     this.reload();
   }
 

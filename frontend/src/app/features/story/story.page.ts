@@ -13,6 +13,7 @@ import {
 import { MediaService } from '../../core/media.service';
 import { PlanStateService, fmt } from '../../core/plan-state.service';
 import { StoryStateService } from '../../core/story-state.service';
+import { ToastService } from '../../core/toast.service';
 import { STICKER_KINDS, STORY_LIMITS, STORY_THEMES, TEXT_COLORS, blankSlide, clamp, describeElement, freeY, newId, newSticker, newText, themeBackground } from '../../core/story-kit';
 import { asJpegFile, frameAt } from '../../core/video-frame';
 import { HasUnsavedChanges } from '../../core/unsaved-changes.guard';
@@ -53,6 +54,7 @@ export class StoryPage implements HasUnsavedChanges {
   private readonly route = inject(ActivatedRoute);
   private readonly media = inject(MediaService);
   private readonly state = inject(StoryStateService);
+  private readonly toast = inject(ToastService);
   protected readonly plans = inject(PlanStateService);
 
   protected readonly platforms = PLATFORMS;
@@ -74,7 +76,7 @@ export class StoryPage implements HasUnsavedChanges {
 
   // ---------- the list ----------
   protected readonly list = signal<StorySummary[] | null>(null);
-  protected readonly listError = signal<string | null>(null);
+  protected readonly listError = this.toast.slot('error');
   protected readonly listBusy = signal<string | null>(null);
   protected readonly confirmDeleteId = signal<string | null>(null);
   protected readonly storyLimit = computed(() => this.plans.current()?.limits.stories ?? null);
@@ -100,13 +102,13 @@ export class StoryPage implements HasUnsavedChanges {
 
   // ---------- writing, saving ----------
   protected readonly generating = signal(false);
-  protected readonly genError = signal<string | null>(null);
+  protected readonly genError = this.toast.slot('error');
   protected readonly round = signal(0);
   protected readonly writer = signal<{ source: ContentSource; label: string; notice: string | null; warnings: string[] } | null>(null);
   protected readonly saving = signal(false);
   protected readonly saveError = signal<string | null>(null);
   protected readonly saveLimit = signal(false);
-  protected readonly notice = signal<string | null>(null);
+  protected readonly notice = this.toast.slot('success');
   protected readonly confirmDelete = signal(false);
   protected readonly working = signal(false);
 
@@ -121,7 +123,7 @@ export class StoryPage implements HasUnsavedChanges {
   // ---------- background media ----------
   protected readonly bgTab = signal<StoryBackgroundType>('gradient');
   protected readonly mediaBusy = signal(false);
-  protected readonly mediaError = signal<string | null>(null);
+  protected readonly mediaError = this.toast.slot('warn');
   /** Pictures and videos uploaded in this edit that nothing saved uses yet. They are deleted again if replaced or if the edit is thrown away. */
   private readonly fresh = new Set<string>();
 
@@ -344,7 +346,16 @@ export class StoryPage implements HasUnsavedChanges {
 
   /** "Write it again": the same brief, a different story. */
   protected writeAgain(): void {
-    if (this.dirty() && !confirm('Writing it again replaces the slides you see now, including your edits. Continue?')) return;
+    if (!this.dirty()) {
+      this.writeAgainNow();
+      return;
+    }
+    this.toast
+      .confirm('Writing it again replaces the slides you see now, including your edits. Continue?', 'Write again')
+      .subscribe((yes) => { if (yes) this.writeAgainNow(); });
+  }
+
+  private writeAgainNow(): void {
     this.round.update((n) => n + 1);
     this.generate();
   }
@@ -462,7 +473,16 @@ export class StoryPage implements HasUnsavedChanges {
   }
 
   protected newStory(): void {
-    if (this.dirty() && !confirm('You have unsaved changes. Start a new story and discard them?')) return;
+    if (!this.dirty()) {
+      this.newStoryNow();
+      return;
+    }
+    this.toast
+      .confirm('You have unsaved changes. Start a new story and discard them?', 'Discard and start new')
+      .subscribe((yes) => { if (yes) this.newStoryNow(); });
+  }
+
+  private newStoryNow(): void {
     this.baseline.set(this.snapshot());
     if (this.id()) void this.router.navigate(['/studio/story']);
     else {

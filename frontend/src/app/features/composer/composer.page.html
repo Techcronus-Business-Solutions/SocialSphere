@@ -1,4 +1,5 @@
 <div class="page">
+  @if (manual) { <app-studio-tabs /> }
   @if (loading()) {
     <div class="state" role="status"><mat-spinner diameter="28" /><span class="muted">Loading the post…</span></div>
   } @else if (loadError(); as e) {
@@ -16,6 +17,9 @@
         @if (post()?.isSample) { <span class="badge demo plain">Sample</span> }
         @if (dirty()) { <span class="badge warn plain">Unsaved changes</span> }
       </div>
+      @if (manual && !post()) {
+        <p class="muted">Write your own post for Instagram or Facebook. Add a picture or video, check the live preview, then save it as a draft, schedule it or publish it.</p>
+      }
       @if (scheduledWhen(); as w) {
         <p class="small muted">Scheduled for <strong>{{ w.day }} at {{ w.time }}</strong> · {{ w.zone }}</p>
       }
@@ -120,7 +124,6 @@
             }
             <input #fileInput type="file" class="visually-hidden" accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-hidden="true" (change)="chooseFile(fileInput)" />
             @if (uploading()) { <div class="row small" role="status"><mat-spinner diameter="16" /><span class="muted">Uploading…</span></div> }
-            @if (imageError(); as e) { <div class="alert bad small" role="alert">{{ e }}</div> }
             @for (w of imageWarnings(); track w) { <div class="alert warn small" role="status">{{ w }}</div> }
           </div>
 
@@ -160,7 +163,6 @@
             }
             <input #videoInput type="file" class="visually-hidden" accept="video/mp4,video/quicktime,.mp4,.mov" tabindex="-1" aria-hidden="true" (change)="chooseVideo(videoInput)" />
             @if (videoUploading()) { <div class="row small" role="status"><mat-spinner diameter="16" /><span class="muted">Uploading the video…</span></div> }
-            @if (videoError(); as e) { <div class="alert bad small" role="alert">{{ e }}</div> }
             @for (w of videoWarnings(); track w) { <div class="alert warn small" role="status">{{ w }}</div> }
             @if (videoName()) {
               <p class="small muted">SocialSphere plans and previews video posts. Publishing a video to a real account isn’t part of this version, so publishing stays simulated.</p>
@@ -218,7 +220,6 @@
                   <a class="btn" routerLink="/calendar" [queryParams]="calendarQuery()"><mat-icon aria-hidden="true">calendar_month</mat-icon>View calendar</a>
                 </div>
                 @if (scheduleBlocker(); as why) { <p class="small muted">{{ why }}</p> }
-                @if (scheduleError(); as e) { <div class="alert bad small" role="alert">{{ e }}</div> }
               }
             }
             @if (showScheduleForm()) {
@@ -228,7 +229,6 @@
                 <app-schedule-form
                   [initial]="scheduleStart()"
                   [busy]="scheduling()"
-                  [error]="scheduleError()"
                   [cancellable]="scheduleOpen()"
                   [submitLabel]="post()?.status === 'Scheduled' ? 'Save new time' : 'Schedule post'"
                   (submitted)="submitSchedule($event)"
@@ -278,8 +278,6 @@
             @if (!canRewrite()) { <p class="small muted">Write a caption first to enable rewrites.</p> }
 
             @if (assisting()) { <div class="state" role="status"><mat-spinner diameter="22" /><span class="muted">Writing…</span></div> }
-            @if (assistError(); as e) { <div class="alert bad small" role="alert">{{ e }}</div> }
-            @if (assistInfo(); as i) { <div class="alert info small" role="status">{{ i }}</div> }
 
             @if (assist(); as a) {
               @if (a.notice) { <div class="alert small" [class.warn]="a.source !== 'OpenAI'" [class.info]="a.source === 'OpenAI'" role="status">{{ a.notice }}</div> }
@@ -323,8 +321,6 @@
             </div>
           }
 
-          @if (error(); as e) { <div class="alert bad" role="alert">{{ e }}</div> }
-          @if (notice(); as n) { <div class="alert ok" role="status">{{ n }}</div> }
 
           <div class="actions">
             @if (!readOnly()) {

@@ -25,5 +25,61 @@ public sealed class MetaOptions
 
     public int TimeoutSeconds { get; set; } = 20;
 
+    /// <summary>
+    /// How often, in hours, the server re-checks every saved Facebook token and renews the ones that are running out
+    /// (Meta__TokenCheckHours). 0 turns the background check off. The check on sign-in stays on either way.
+    /// </summary>
+    public int TokenCheckHours { get; set; } = 6;
+
+    /// <summary>A token that stops working within this many days is renewed (Meta__RenewBeforeDays).</summary>
+    public int RenewBeforeDays { get; set; } = 14;
+
+    /// <summary>
+    /// The address people open SocialSphere at (the Angular app). "Connect with Facebook" builds its return address from it
+    /// and sends the browser back to the Social accounts page there (Meta__AppUrl).
+    /// </summary>
+    public string AppUrl { get; set; } = "http://localhost:4200";
+
+    /// <summary>
+    /// Optional. The address Facebook sends people back to after they approve. It must match an entry in the Meta app's
+    /// "Valid OAuth Redirect URIs" exactly. When empty it is AppUrl + /api/accounts/facebook/connect/callback (Meta__OAuthRedirectUri).
+    /// </summary>
+    public string? OAuthRedirectUri { get; set; }
+
+    /// <summary>
+    /// Optional. Only for Meta apps that use Facebook Login for Business: the configuration ID, which replaces the list of
+    /// permissions in the login dialog (Meta__LoginConfigId).
+    /// </summary>
+    public string? LoginConfigId { get; set; }
+
+    /// <summary>How long a Facebook login (and the Page choice that follows it) may take, in seconds. Default 600 (Meta__LoginSeconds).</summary>
+    public int LoginSeconds { get; set; } = 600;
+
+    public int EffectiveLoginSeconds => Math.Clamp(LoginSeconds, 5, 3600);
+
+    /// <summary>The permissions asked for in the login dialog: enough to list Pages, post to them and read their engagement.</summary>
+    public const string LoginScopes = "pages_show_list,pages_manage_posts,pages_read_engagement";
+
+    /// <summary>The address of the Angular app without a trailing slash, or null if Meta__AppUrl isn't a web address.</summary>
+    public string? EffectiveAppUrl =>
+        Uri.TryCreate(AppUrl?.Trim(), UriKind.Absolute, out var u) && u.Scheme is "http" or "https" && string.IsNullOrEmpty(u.Query) && string.IsNullOrEmpty(u.Fragment)
+            ? u.GetLeftPart(UriPartial.Path).TrimEnd('/')
+            : null;
+
+    /// <summary>The callback address given to Facebook, or null when neither it nor AppUrl is a usable web address.</summary>
+    public string? EffectiveRedirectUri
+    {
+        get
+        {
+            var explicitUri = OAuthRedirectUri?.Trim();
+            if (!string.IsNullOrEmpty(explicitUri))
+                return Uri.TryCreate(explicitUri, UriKind.Absolute, out var u) && u.Scheme is "http" or "https" ? explicitUri : null;
+            return EffectiveAppUrl is { } app ? app + "/api/accounts/facebook/connect/callback" : null;
+        }
+    }
+
+    public int EffectiveTokenCheckHours => Math.Clamp(TokenCheckHours, 0, 168);
+    public int EffectiveRenewBeforeDays => Math.Clamp(RenewBeforeDays, 1, 60);
+
     public bool HasAppCredentials => !string.IsNullOrWhiteSpace(AppId) && !string.IsNullOrWhiteSpace(AppSecret);
 }

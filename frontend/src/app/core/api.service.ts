@@ -12,6 +12,8 @@ import {
   Campaign,
   CampaignInput,
   Dashboard,
+  FacebookLoginStart,
+  FacebookPages,
   LoginResponse,
   MediaTicket,
   MediaUpload,
@@ -59,6 +61,21 @@ export class ApiService {
 
   verifyAccount(platform: SocialPlatform): Observable<AccountStatus> {
     return this.http.post<AccountStatus>(`${this.base}/accounts/${platform}/verify`, {});
+  }
+
+  /** "Connect with Facebook" step 1: asks the server for the Facebook address to open (it holds the one-time state). */
+  startFacebookLogin(): Observable<FacebookLoginStart> {
+    return this.http.post<FacebookLoginStart>(`${this.base}/accounts/facebook/connect/start`, {});
+  }
+
+  /** The Pages Facebook offered once the person approved (names and IDs only). */
+  facebookLoginPages(session: string): Observable<FacebookPages> {
+    return this.http.get<FacebookPages>(`${this.base}/accounts/facebook/connect/session/${encodeURIComponent(session)}`);
+  }
+
+  /** Connects the chosen Page. The server already holds the tokens; the browser only names the Page. */
+  selectFacebookPage(session: string, pageId: string): Observable<AccountStatus> {
+    return this.http.post<AccountStatus>(`${this.base}/accounts/facebook/connect/session/${encodeURIComponent(session)}/select`, { pageId });
   }
 
   removeAccount(platform: SocialPlatform): Observable<AccountStatus> {

@@ -24,6 +24,21 @@ export interface AccountStatus {
   notices: string[];
 }
 
+/** "Connect with Facebook": the Facebook address to open. */
+export interface FacebookLoginStart {
+  url: string;
+}
+
+/** A Page Facebook offered for a login: name and ID only, never a token. */
+export interface FacebookPageChoice {
+  id: string;
+  name: string;
+}
+
+export interface FacebookPages {
+  pages: FacebookPageChoice[];
+}
+
 /** Sent to the backend once; the token is write-only and is never read back. */
 export interface SaveAccountRequest {
   displayName: string;

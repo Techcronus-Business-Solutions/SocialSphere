@@ -9,6 +9,7 @@ import {
   Campaign, CampaignInput, PLATFORMS, SocialPlatform, StudioBrief, StudioOption, StudioStatus, TONES, VariationStyle,
 } from '../../core/models';
 import { PlanStateService } from '../../core/plan-state.service';
+import { ToastService } from '../../core/toast.service';
 import { StudioStateService } from '../../core/studio-state.service';
 import { OptionCardComponent } from '../../shared/option-card.component';
 import { StudioTabsComponent } from '../../shared/studio-tabs.component';
@@ -35,6 +36,7 @@ const STYLE_LABELS: Record<VariationStyle, string> = {
 export class StudioPage {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
   protected readonly studio = inject(StudioStateService);
   protected readonly plans = inject(PlanStateService);
 
@@ -47,16 +49,16 @@ export class StudioPage {
   protected readonly ai = signal<StudioStatus | null>(null);
   protected readonly generating = signal(false);
   protected readonly savingKey = signal<string | null>(null);
-  protected readonly error = signal<string | null>(null);
-  protected readonly info = signal<string | null>(null);
+  protected readonly error = this.toast.slot('error');
+  protected readonly info = this.toast.slot('info');
 
   // Campaign management
   protected readonly selected = computed(() => this.campaigns().find((c) => c.id === this.studio.campaignId()) ?? null);
   protected readonly naming = signal(false);
   protected readonly confirmDelete = signal(false);
   protected readonly campaignBusy = signal(false);
-  protected readonly campaignError = signal<string | null>(null);
-  protected readonly campaignNotice = signal<string | null>(null);
+  protected readonly campaignError = this.toast.slot('error');
+  protected readonly campaignNotice = this.toast.slot('success');
   protected readonly campaignName = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.minLength(3), Validators.maxLength(120)] });
 
   protected readonly result = this.studio.result;

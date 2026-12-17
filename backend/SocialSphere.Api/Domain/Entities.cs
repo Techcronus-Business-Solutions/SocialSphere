@@ -207,7 +207,11 @@ public sealed class SocialAccount : IHasTimestamps, IUserOwned
     public string ExternalAccountId { get; set; } = "";
     /// <summary>ASP.NET Core Data Protection ciphertext. Never returned by the API.</summary>
     public string? ProtectedAccessToken { get; set; }
+    /// <summary>The long-lived user token the Page token came from (ciphertext), kept so the Page token can be renewed. Never returned by the API.</summary>
+    public string? ProtectedUserToken { get; set; }
     public DateTime? TokenUpdatedAtUtc { get; set; }
+    /// <summary>When Meta says the saved token stops working. Null when Meta reported no end date.</summary>
+    public DateTime? TokenExpiresAtUtc { get; set; }
 
     public VerificationState VerificationState { get; set; } = VerificationState.NotVerified;
     public DateTime? VerifiedAtUtc { get; set; }

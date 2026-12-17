@@ -61,8 +61,6 @@
           </div>
         }
 
-        @if (campaignError(); as e) { <div class="alert bad small" role="alert">{{ e }}</div> }
-        @if (campaignNotice(); as n) { <div class="alert ok small" role="status">{{ n }}</div> }
       </div>
 
       <hr />
@@ -165,8 +163,6 @@
         }
       }
 
-      @if (error(); as e) { <div class="alert bad" role="alert">{{ e }}</div> }
-      @if (info(); as i) { <div class="alert info" role="status">{{ i }}</div> }
 
       @if (result(); as r) {
         @if (r.notice) { <div class="alert" [class.warn]="r.source !== 'OpenAI'" [class.info]="r.source === 'OpenAI'" role="status">{{ r.notice }}</div> }

@@ -4,6 +4,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { AccountStateService } from '../core/account-state.service';
 import { ApiService, errorMessage } from '../core/api.service';
 import { AccountStatus, SocialPlatform } from '../core/models';
+import { ToastService } from '../core/toast.service';
 
 const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint: string; steps: string[] }> = {
   Instagram: {
@@ -115,9 +116,6 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
           <div class="alert ok">Ready. Posts you publish to {{ a.platform }} will go live.</div>
         }
 
-        @if (message()) {
-          <div class="alert" [class]="messageKind()">{{ message() }}</div>
-        }
 
         <footer class="row">
           <button class="primary" (click)="startEdit()">{{ a.configured ? 'Edit' : 'Set up ' + a.platform }}</button>
@@ -165,9 +163,6 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
             <p class="muted small">No credentials? Skip this. The app keeps working with labeled demo content and simulated publishing.</p>
           </details>
 
-          @if (message()) {
-            <div class="alert" [class]="messageKind()">{{ message() }}</div>
-          }
 
           <footer class="row">
             <button class="primary" type="submit" [disabled]="form.invalid || !!busy()">
@@ -202,6 +197,7 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
 export class AccountCardComponent {
   private readonly api = inject(ApiService);
   private readonly state = inject(AccountStateService);
+  private readonly toast = inject(ToastService);
   private readonly fb = inject(NonNullableFormBuilder);
 
   readonly account = input.required<AccountStatus>();
@@ -209,8 +205,6 @@ export class AccountCardComponent {
 
   readonly editing = signal(false);
   readonly busy = signal<'save' | 'verify' | 'remove' | null>(null);
-  readonly message = signal<string | null>(null);
-  readonly messageKind = signal<'ok' | 'bad' | 'info'>('info');
 
   readonly form = this.fb.group({
     displayName: ['', [Validators.required, Validators.maxLength(100)]],
@@ -221,7 +215,6 @@ export class AccountCardComponent {
   startEdit(): void {
     const a = this.account();
     this.form.reset({ displayName: a.displayName ?? '', accountId: a.accountId ?? '', accessToken: '' });
-    this.message.set(null);
     this.editing.set(true);
   }
 
@@ -253,7 +246,6 @@ export class AccountCardComponent {
 
   verify(): void {
     this.busy.set('verify');
-    this.message.set(null);
     this.api.verifyAccount(this.account().platform).subscribe({
       next: (status) => {
         this.state.upsert(status);
@@ -268,7 +260,12 @@ export class AccountCardComponent {
   }
 
   remove(): void {
-    if (!confirm(`Remove the ${this.account().platform} account and delete its stored token?`)) return;
+    this.toast
+      .confirm(`Remove the ${this.account().platform} account and delete its stored token?`, 'Remove')
+      .subscribe((yes) => { if (yes) this.removeNow(); });
+  }
+
+  private removeNow(): void {
     this.busy.set('remove');
     this.api.removeAccount(this.account().platform).subscribe({
       next: (status) => {
@@ -284,7 +281,6 @@ export class AccountCardComponent {
   }
 
   private flash(text: string, kind: 'ok' | 'bad' | 'info'): void {
-    this.messageKind.set(kind);
-    this.message.set(text);
+    this.toast.show(text, kind === 'ok' ? 'success' : kind === 'bad' ? 'error' : 'info');
   }
 }

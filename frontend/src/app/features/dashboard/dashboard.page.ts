@@ -8,6 +8,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { Dashboard, DashboardPost } from '../../core/models';
+import { ToastService } from '../../core/toast.service';
 import { formatInZone, hourInZone, safeZone, shortDate, zoneOffsetLabel } from '../../core/time';
 
 interface Bar {
@@ -34,6 +35,7 @@ export class DashboardPage {
   protected readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly toast = inject(ToastService);
 
   protected readonly data = signal<Dashboard | null>(null);
   protected readonly loading = signal(true);
@@ -41,7 +43,7 @@ export class DashboardPage {
 
   protected readonly confirmReset = signal(false);
   protected readonly resetting = signal(false);
-  protected readonly notice = signal<string | null>(null);
+  protected readonly notice = this.toast.slot('success');
 
   protected readonly zone = computed(() => safeZone(this.data()?.timeZone ?? this.auth.user()?.timeZone));
   protected readonly zoneLabel = computed(() => `${this.zone()} (${zoneOffsetLabel(new Date().toISOString(), this.zone())})`);

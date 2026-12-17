@@ -30,6 +30,12 @@ public static class SchemaUpgrades
         ALTER TABLE IF EXISTS posts ADD COLUMN IF NOT EXISTS "VideoPath" character varying(1000) NULL;
         """;
 
+    // Facebook token renewal: the long-lived user token a Page token was made from, and when the saved token stops working.
+    private const string AddTokenRenewal = """
+        ALTER TABLE IF EXISTS social_accounts ADD COLUMN IF NOT EXISTS "ProtectedUserToken" character varying(8000) NULL;
+        ALTER TABLE IF EXISTS social_accounts ADD COLUMN IF NOT EXISTS "TokenExpiresAtUtc" timestamp with time zone NULL;
+        """;
+
     // Stories: one row per saved story, the slides kept together as JSON text. Must match the Story entity's configuration.
     private const string AddStories = """
         CREATE TABLE IF NOT EXISTS stories (
@@ -62,6 +68,7 @@ public static class SchemaUpgrades
 
         await db.Database.ExecuteSqlRawAsync(AddPlans, ct);
         await db.Database.ExecuteSqlRawAsync(AddPostVideo, ct);
+        await db.Database.ExecuteSqlRawAsync(AddTokenRenewal, ct);
         await db.Database.ExecuteSqlRawAsync(AddStories, ct);
         await db.Database.ExecuteSqlRawAsync(AddStoriesIndex, ct);
         logger.LogDebug("Database schema is up to date.");

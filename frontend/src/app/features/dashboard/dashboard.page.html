@@ -29,10 +29,6 @@
     </div>
   }
 
-  @if (notice(); as n) {
-    <div class="alert ok" role="status">{{ n }}</div>
-  }
-
   @if (loading() && !data()) {
     <div class="state" role="status"><mat-spinner diameter="28" /><span class="muted">Loading your dashboard…</span></div>
   } @else if (error(); as e) {
@@ -140,7 +136,7 @@
               @if (p.isSample) { <span class="badge demo plain" matTooltip="Seeded sample analytics for the demo workspace.">Sample analytics</span> }
               <span class="spacer"></span>
               <a class="small" routerLink="/analytics">Full analytics</a>
-              <a class="small" routerLink="/advisor">Growth advice</a>
+              <!-- Growth Advisor is switched off for now (planned for a later release): <a class="small" routerLink="/advisor">Growth advice</a> -->
             </div>
 
             <svg class="chart" [attr.viewBox]="'0 0 ' + chartW + ' ' + chartH" preserveAspectRatio="none" role="img" [attr.aria-label]="chartSummary()">

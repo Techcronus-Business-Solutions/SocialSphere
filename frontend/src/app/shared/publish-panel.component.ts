@@ -3,6 +3,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { AccountStateService } from '../core/account-state.service';
 import { ApiService, errorMessage } from '../core/api.service';
 import { Post, PostPublishResult } from '../core/models';
+import { ToastService } from '../core/toast.service';
 
 /**
  * "Publish now" for a saved post, with a confirmation that says plainly whether this will post to the real account or is
@@ -32,7 +33,6 @@ import { Post, PostPublishResult } from '../core/models';
           </div>
         }
       }
-      @if (error(); as e) { <div class="alert bad" role="alert">{{ e }}</div> }
 
       @if (!done()) {
         @if (!confirming()) {
@@ -92,6 +92,7 @@ import { Post, PostPublishResult } from '../core/models';
 export class PublishPanelComponent {
   private readonly api = inject(ApiService);
   private readonly accounts = inject(AccountStateService);
+  private readonly toast = inject(ToastService);
 
   readonly post = input.required<Post>();
   /** Why publishing isn't possible right now (unsaved changes, a missing picture), or null. */
@@ -103,7 +104,7 @@ export class PublishPanelComponent {
   /** The person's tick on "I've read this text, post it live" (demo-writer text on a live account only). */
   protected readonly allowDemo = signal(false);
   protected readonly busy = signal(false);
-  protected readonly error = signal<string | null>(null);
+  protected readonly error = this.toast.slot('error');
   protected readonly result = signal<PostPublishResult | null>(null);
 
   private readonly account = computed(() => this.accounts.accounts().find((a) => a.platform === this.post().platform));

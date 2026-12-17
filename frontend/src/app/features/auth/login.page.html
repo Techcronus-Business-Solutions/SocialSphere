@@ -35,9 +35,6 @@
           <button mat-button type="button" (click)="retry()" [disabled]="health.checking()">Check again</button>
         </div>
       }
-      @if (error(); as message) {
-        <div class="alert bad" role="alert">{{ message }}</div>
-      }
 
       @if (options()?.demoEnabled) {
         <button mat-flat-button type="button" class="demo-btn" (click)="useDemo()" [disabled]="busy() !== null">

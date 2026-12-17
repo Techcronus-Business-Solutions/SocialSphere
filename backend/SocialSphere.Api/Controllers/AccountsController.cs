@@ -16,6 +16,7 @@ public sealed class AccountsController(
     AccountStatusService status,
     MetaGraphClient graph,
     PublishingService publisher,
+    MetaTokenKeeper keeper,
     TestPostThrottle testPosts,
     CurrentUser current) : ControllerBase
 {
@@ -34,12 +35,23 @@ public sealed class AccountsController(
     {
         // A token is optional here: the user can save account details first and add a token later.
         await store.SaveAsync(platform, req, ct);
+
+        // A new Facebook token is turned into a long-lived Page token and checked straight away, so the card shows the truth.
+        if (platform == SocialPlatform.Facebook && !string.IsNullOrWhiteSpace(req.AccessToken))
+            await keeper.KeepLiveAsync(ct);
+
         return await status.GetStatusAsync(platform, ct);
     }
 
     [HttpPost("{platform}/verify")]
     public async Task<ActionResult<AccountStatusDto>> Verify(SocialPlatform platform, CancellationToken ct)
     {
+        // For Facebook this also renews a token that is running out (or replaces one that stopped working, if a renewal
+        // token is kept) and checks the account again. If Meta can't be reached it falls through to the plain check below.
+        if (platform == SocialPlatform.Facebook &&
+            (await keeper.KeepLiveAsync(ct)).Outcome is KeepOutcome.Ok or KeepOutcome.Renewed or KeepOutcome.Expired)
+            return await status.GetStatusAsync(platform, ct);
+
         var acc = await store.GetAsync(platform, ct);
         if (acc is null) return NotFound(Problem404(platform));
 

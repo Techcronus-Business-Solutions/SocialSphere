@@ -18,11 +18,11 @@ import { ToastService } from '../core/toast.service';
       @if (result(); as r) {
         @if (r.result.success) {
           <div class="alert" [class.ok]="!r.result.simulated" [class.info]="r.result.simulated" role="status">
-            <strong>{{ r.result.simulated ? 'Published (simulated)' : 'Published live' }}</strong>
+            <strong>{{ r.result.simulated ? 'Practice publish done. Nothing was posted.' : 'Published live' }}</strong>
             <span>{{ r.result.message }}</span>
             @for (why of r.result.reasons; track why) { <span class="small">{{ why }}</span> }
             @if (r.result.permalinkHint) {
-              <a [href]="r.result.permalinkHint" target="_blank" rel="noopener noreferrer">View the post on Facebook</a>
+              <a [href]="r.result.permalinkHint" target="_blank" rel="noopener noreferrer">View the post on {{ r.post.platform }}</a>
             }
           </div>
         } @else {
@@ -41,8 +41,8 @@ import { ToastService } from '../core/toast.service';
               <mat-icon aria-hidden="true">send</mat-icon>Publish now
             </button>
             @if (live()) { <span class="badge ok plain">Goes live</span> }
-            @else if (offerLive()) { <span class="badge demo plain">Simulated unless you confirm</span> }
-            @else { <span class="badge demo plain">Simulated</span> }
+            @else if (offerLive()) { <span class="badge demo plain">Practice only unless you confirm</span> }
+            @else { <span class="badge demo plain">Practice mode</span> }
           </div>
           @if (blocker(); as why) { <p class="small muted">{{ why }}</p> }
         } @else {
@@ -50,7 +50,7 @@ import { ToastService } from '../core/toast.service';
             @if (offerLive()) {
               <label class="check">
                 <input type="checkbox" [checked]="allowDemo()" (change)="allowDemo.set($any($event.target).checked)" [disabled]="busy()" />
-                <span>I've read this text and want it posted <strong>live</strong> to my real {{ target() }}. It was written by the built-in demo writer, so without this it is only simulated.</span>
+                <span>I've read this text and want it posted <strong>live</strong> to my real {{ target() }}. It came from our sample writer, so without this it is practice only.</span>
               </label>
             }
             @if (liveProblem(); as problem) {
@@ -62,17 +62,24 @@ import { ToastService } from '../core/toast.service';
               </div>
             } @else {
               <div class="alert info">
-                <strong>Simulated publish. Nothing will be posted to {{ post().platform }}.</strong>
+                <strong>Practice publish. Nothing will be posted to {{ post().platform }}.</strong>
                 <span>{{ whySimulated() }}</span>
               </div>
             }
             <p class="snippet small">{{ snippet() }}</p>
             @if (live() && !liveProblem() && post().imageName) {
-              <p class="small muted"><mat-icon aria-hidden="true">image</mat-icon> The picture is uploaded to {{ post().platform }} with the post.</p>
+              <p class="small muted">
+                <mat-icon aria-hidden="true">image</mat-icon>
+                @if (post().platform === 'Instagram') {
+                  Instagram downloads the picture through a temporary link that works for about ten minutes, for this one picture only. It has to be a JPEG between 4:5 and 1.91:1.
+                } @else {
+                  The picture is uploaded to {{ post().platform }} with the post.
+                }
+              </p>
             }
             <div class="row">
               <button type="button" class="primary" (click)="confirm()" [disabled]="busy() || !!liveProblem()">
-                {{ busy() ? 'Publishing…' : live() ? 'Yes, post it live' : 'Publish (simulated)' }}
+                {{ busy() ? 'Publishing…' : live() ? 'Yes, post it live' : 'Publish (practice)' }}
               </button>
               <button type="button" (click)="cancel()" [disabled]="busy()">Cancel</button>
             </div>
@@ -128,17 +135,19 @@ export class PublishPanelComponent {
   protected readonly liveProblem = computed(() => {
     if (!this.live()) return null;
     const p = this.post();
-    if (p.videoName) return 'Videos can’t be posted live yet. Remove the video to post the picture and text, or turn live publishing off for this account.';
-    if (p.platform === 'Instagram') return 'Instagram can’t fetch pictures stored in SocialSphere, so a live Instagram post needs a public image address, which isn’t supported here yet. Facebook posts can use stored pictures.';
+    if (p.videoName) return 'Videos can’t be posted live yet. Remove the video to post the picture and text.';
+    if (p.platform === 'Instagram' && this.accounts.system()?.publicMediaConfigured === false) {
+      return 'Live Instagram posting isn’t available right now, so this post can’t be sent. Facebook posts are not affected. Please try again later.';
+    }
     return null;
   });
 
   protected readonly whySimulated = computed(() => {
-    if (this.offerLive()) return 'This text was written by the built-in demo writer, so by default it is only simulated. Tick the box above to post it to your real account.';
-    if (this.demoText()) return 'This post is labeled demo content (written by the built-in demo writer, or part of the sample data), so it is never sent to a real account.';
+    if (this.offerLive()) return 'This text came from our sample writer, so by default it is practice only. Tick the box above to post it to your real account.';
+    if (this.demoText()) return 'This post is sample content (from our sample writer, or part of the sample data), so it is never sent to a real account.';
     const a = this.account();
-    if (!a?.configured) return `No ${this.post().platform} account is set up, so this stays in demo mode.`;
-    return a.notices.length ? a.notices.join(' ') : 'This account is not in live mode.';
+    if (!a?.configured) return `You haven’t connected ${this.post().platform} yet, so this stays in practice mode.`;
+    return a.notices.length ? a.notices.join(' ') : 'This account is in practice mode.';
   });
 
   protected readonly snippet = computed(() => {

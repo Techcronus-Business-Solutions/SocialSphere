@@ -127,7 +127,7 @@ export class PlanPage implements OnInit {
         this.saving.set(false);
         this.status.set(s);
         this.target.set(null);
-        this.notice.set(`You’re now on the ${s.plan.name} plan. Nothing was charged: billing is simulated in this demo.`);
+        this.notice.set(`You’re now on the ${s.plan.name} plan. Nothing was charged: billing is in preview.`);
         this.auth.refreshUser();
       },
       error: (e) => {

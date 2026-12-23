@@ -122,25 +122,26 @@ a { color: var(--primary); }
 /* ---------- forms ---------- */
 label.field { display: grid; gap: 6px; font-size: 0.88rem; font-weight: 600; }
 label.field .hint { font-weight: 400; color: var(--muted); font-size: 0.8rem; }
-input[type='text']:not(.mat-mdc-input-element), input[type='url']:not(.mat-mdc-input-element), input[type='password']:not(.mat-mdc-input-element), textarea:not(.mat-mdc-input-element), select {
+input[type='text']:not(.mat-mdc-input-element):not(:where(.s-site *)), input[type='url']:not(.mat-mdc-input-element):not(:where(.s-site *)), input[type='password']:not(.mat-mdc-input-element):not(:where(.s-site *)), textarea:not(.mat-mdc-input-element):not(:where(.s-site *)), select:not(:where(.s-site *)) {
   font: inherit; font-weight: 400;
   padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px;
   background: #fff; color: var(--text); width: 100%;
 }
-textarea { resize: vertical; min-height: 120px; line-height: 1.45; }
-input:focus, textarea:focus, select:focus { outline: 2px solid color-mix(in srgb, var(--primary) 35%, transparent); border-color: var(--primary); }
+textarea:not(:where(.s-site *)) { resize: vertical; min-height: 120px; line-height: 1.45; }
+input:focus:not(:where(.s-site *)), textarea:focus:not(:where(.s-site *)), select:focus:not(:where(.s-site *)) { outline: 2px solid color-mix(in srgb, var(--primary) 35%, transparent); border-color: var(--primary); }
 input.invalid, textarea.invalid { border-color: var(--bad); }
 .error-text { color: var(--bad); font-size: 0.8rem; font-weight: 500; }
 .check { display: flex; gap: 8px; align-items: center; font-size: 0.9rem; }
 
 /* ---------- buttons ---------- */
-button:not(.mat-mdc-button-base):not(.mdc-icon-button), .btn {
+/* The public site (.s-site) draws its own controls, so the app's plain button and field looks are not applied inside it. */
+button:not(.mat-mdc-button-base):not(.mdc-icon-button):not(:where(.s-site *)), .btn {
   font: inherit; font-weight: 600; font-size: 0.9rem;
   border-radius: 8px; padding: 9px 16px; cursor: pointer;
   border: 1px solid var(--border); background: #fff; color: var(--text);
   text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
 }
-button:not(.mat-mdc-button-base):hover:not(:disabled) { background: #f2f4f7; }
+button:not(.mat-mdc-button-base):hover:not(:disabled):not(:where(.s-site *)) { background: #f2f4f7; }
 button.primary:not(.mat-mdc-button-base) { background: var(--brand-gradient-ui); border-color: transparent; color: var(--primary-ink); }
 button.primary:not(.mat-mdc-button-base):hover:not(:disabled) { background: var(--brand-gradient-ui); filter: brightness(0.92); }
 /* Material "flat" buttons get the same brand gradient (not the tonal or disabled ones). */
@@ -148,7 +149,7 @@ button.primary:not(.mat-mdc-button-base):hover:not(:disabled) { background: var(
 .mat-mdc-unelevated-button.mat-mdc-button-base:not(.mat-tonal-button):not(.demo-btn):not([disabled]):not(.mat-mdc-button-disabled):hover { filter: brightness(0.92); }
 button.danger { color: var(--bad); }
 button.link { border: none; background: none; padding: 4px 6px; color: var(--primary); }
-button:not(.mat-mdc-button-base):disabled { opacity: 0.55; cursor: not-allowed; }
+button:not(.mat-mdc-button-base):disabled:not(:where(.s-site *)) { opacity: 0.55; cursor: not-allowed; }
 
 /* ---------- alerts ---------- */
 .alert { border-radius: 10px; padding: 12px 14px; font-size: 0.9rem; display: grid; gap: 4px; border: 1px solid transparent; }

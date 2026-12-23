@@ -1,7 +1,7 @@
 <div class="page plan-page">
   <header class="page-head">
     <h2>Plan &amp; usage</h2>
-    <p class="muted">What your plan includes and how much of it you’ve used. Billing is simulated: nothing is charged and no card is collected.</p>
+    <p class="muted">What your plan includes and how much of it you’ve used. Billing is in preview: nothing is charged yet and no card is collected.</p>
   </header>
 
   @if (error(); as e) {
@@ -77,7 +77,7 @@
           {{ direction(t) === 'upgrade' ? 'Everything in your workspace stays as it is, and the bigger limits apply straight away.' : 'Everything you’ve made is kept. The smaller limits apply to anything new.' }}
         </p>
         @if (direction(t) === 'downgrade' && !t.limits.livePublishing) {
-          <div class="alert warn">The {{ t.name }} plan publishes in simulation only, so nothing will be posted to a real account.</div>
+          <div class="alert warn">The {{ t.name }} plan is practice only: nothing will be posted to your real accounts.</div>
         }
         @if (overTarget().length) {
           <div class="alert warn">
@@ -88,7 +88,7 @@
         }
         @if (t.tier !== 'Demo') {
           <label class="check"><input type="checkbox" [ngModel]="understood()" (ngModelChange)="understood.set($event)" />
-            <span>I understand this is a demo: the {{ t.name }} plan ({{ priceLabel(t.priceMonthlyUsd) }}/month) isn’t really charged and no payment details are collected.</span></label>
+            <span>I understand billing is in preview: the {{ t.name }} plan ({{ priceLabel(t.priceMonthlyUsd) }}/month) isn’t charged yet and no payment details are collected.</span></label>
         }
         <div class="row">
           <button type="button" class="primary" [disabled]="saving() || (t.tier !== 'Demo' && !understood())" (click)="confirmSwitch()">

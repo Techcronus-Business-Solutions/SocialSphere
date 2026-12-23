@@ -1,0 +1,76 @@
+<section class="s-wide s-phero">
+  <h1 class="s-h1">Built for Facebook Pages and Instagram</h1>
+  <p class="s-lead">Connect once, check every post in a live preview, and publish to both from one place.</p>
+</section>
+
+<section class="s-wide two" aria-label="What you can do on each platform">
+  <article class="plat s-glass" sSpotlight sReveal="rise">
+    <span class="ph" aria-hidden="true"><span class="material-symbols-outlined s-i">groups</span></span>
+    <h2 class="s-h3 pt">Facebook Pages</h2>
+    <ul class="s-ticks">
+      <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>Write once and preview exactly how the post will look on your Page.</span></li>
+      <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>Add a picture. It is uploaded to Facebook as a file, so it doesn’t need a public address.</span></li>
+      <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>A web address in your text becomes a link preview on Facebook.</span></li>
+      <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>Every published post links back to it from your publish log.</span></li>
+    </ul>
+  </article>
+  <article class="plat s-glass" sSpotlight sReveal="rise" [delay]="110">
+    <span class="ph ig" aria-hidden="true"><span class="material-symbols-outlined s-i">photo_camera</span></span>
+    <h2 class="s-h3 pt">Instagram professional accounts</h2>
+    <ul class="s-ticks">
+      <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>Works with business and creator accounts that are linked to a Facebook Page.</span></li>
+      <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>The hook, caption, call to action and hashtags go out exactly as the preview shows them.</span></li>
+      <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>For live posts, the picture should be a JPEG between 4:5 and 1.91:1 in shape. Square is fine.</span></li>
+      <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>Every published post links back to it from your publish log.</span></li>
+    </ul>
+  </article>
+</section>
+
+<section class="s-sec s-wide connect" aria-labelledby="conn-t">
+  <div class="s-head-block">
+    <h2 class="s-h2" id="conn-t" sReveal>How connecting works</h2>
+    <p class="s-lead" sReveal [delay]="80">It takes a minute, and your password never reaches us.</p>
+  </div>
+  <ol class="cs">
+    <li sReveal="rise"><span class="n" aria-hidden="true">1</span><h3 class="s-h3">Open Social accounts</h3><p>Choose Connect with Facebook, or Connect with Instagram.</p></li>
+    <li sReveal="rise" [delay]="100"><span class="n" aria-hidden="true">2</span><h3 class="s-h3">Approve in Meta’s window</h3><p>You sign in and approve on Meta’s own screen, not ours.</p></li>
+    <li sReveal="rise" [delay]="200"><span class="n" aria-hidden="true">3</span><h3 class="s-h3">Pick your Page</h3><p>Choose the Page you want, and the Instagram account linked to it.</p></li>
+    <li sReveal="rise" [delay]="300"><span class="n" aria-hidden="true">4</span><h3 class="s-h3">Check it says Connected</h3><p>On a live plan the card also shows that posts go live.</p></li>
+  </ol>
+  <div class="cpic" sParallax="0.03"><div sReveal="tilt"><s-shot name="accounts" [tilt]="3" sizes="(min-width: 64rem) 80vw, 100vw" /></div></div>
+</section>
+
+<section class="s-sec-tight s-wide need" aria-labelledby="need-t">
+  <div class="needbox s-glass" sReveal="pop">
+    <div class="needtext">
+    <h2 class="s-h2" id="need-t">What you need</h2>
+    <ul class="s-ticks big">
+      <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>A Facebook Page you manage.</span></li>
+      <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>For Instagram, a professional (business or creator) account linked to that Page.</span></li>
+      <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>An Enterprise or Organization plan to publish live. The free Demo plan is practice only, with nothing posted to your accounts.</span></li>
+    </ul>
+    <a class="s-link" routerLink="/pricing">See the plans</a>
+    </div>
+    <div class="hub" aria-hidden="true">
+      <div class="hn"><span class="chip fb"><span class="material-symbols-outlined">groups</span></span><b>Facebook Page</b></div>
+      <i class="beam"></i>
+      <div class="hn core"><span class="chip"><img src="logo-mark.png" alt="" width="64" height="64" /></span><b>SocialSphere</b></div>
+      <i class="beam rev"></i>
+      <div class="hn"><span class="chip ig"><span class="material-symbols-outlined">photo_camera</span></span><b>Instagram account</b></div>
+    </div>
+  </div>
+</section>
+
+<section class="s-sec-tight" aria-labelledby="know-t">
+  <div class="s-wrap">
+    <div class="s-head-block">
+      <h2 class="s-h2" id="know-t" sReveal>Good to know before you start</h2>
+      <p class="s-lead" sReveal [delay]="80">The honest list of things SocialSphere doesn’t do yet.</p>
+    </div>
+    <s-faq [items]="know" />
+  </div>
+</section>
+
+<section class="s-sec-tight">
+  <s-cta-band />
+</section>

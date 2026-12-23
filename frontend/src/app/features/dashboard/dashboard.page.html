@@ -21,7 +21,7 @@
 
   @if (welcome()) {
     <div class="alert ok welcome" role="status">
-      <span><strong>Welcome to SocialSphere, {{ auth.user()?.displayName?.split(' ')?.[0] }}!</strong> Your {{ auth.user()?.plan }} plan is active. Nothing was charged: billing is simulated in this demo.</span>
+      <span><strong>Welcome to SocialSphere, {{ auth.user()?.displayName?.split(' ')?.[0] }}!</strong> Your {{ auth.user()?.plan }} plan is active. Nothing was charged: billing is in preview.</span>
       <span class="row">
         <a routerLink="/settings/plan">See what’s included</a>
         <button type="button" class="link" (click)="welcome.set(false)">Dismiss</button>
@@ -55,7 +55,7 @@
         <span class="label"><mat-icon aria-hidden="true">task_alt</mat-icon>Published</span>
         <span class="value">{{ d.counts.published + d.counts.publishedSimulated }}</span>
         <span class="sub muted">
-          @if (d.counts.published === 0) { simulated, not posted live } @else { {{ d.counts.published }} live · {{ d.counts.publishedSimulated }} simulated }
+          @if (d.counts.published === 0) { practice, not posted live } @else { {{ d.counts.published }} live · {{ d.counts.publishedSimulated }} practice }
         </span>
       </a>
 

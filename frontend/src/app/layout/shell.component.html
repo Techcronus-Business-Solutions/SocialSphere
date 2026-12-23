@@ -39,12 +39,8 @@
 
     <div class="system" role="status" aria-live="polite">
       <div class="sys-row">
-        <span class="dot" [class.ok]="health.apiReachable() === true" [class.bad]="health.apiReachable() === false"></span>
-        API {{ health.apiReachable() === false ? 'offline' : health.apiReachable() ? 'online' : 'checking…' }}
-      </div>
-      <div class="sys-row" [matTooltip]="health.status()?.database?.error ?? ''">
-        <span class="dot" [class.ok]="health.dbConnected()" [class.bad]="health.status() && !health.dbConnected()"></span>
-        PostgreSQL {{ !health.status() ? '–' : health.dbConnected() ? 'connected' : 'not connected' }}
+        <span class="dot" [class.ok]="health.apiReachable() === true && health.dbConnected()" [class.bad]="health.problem()"></span>
+        {{ health.problem() ? 'Having trouble connecting' : health.status() ? 'Connected' : 'Connecting…' }}
       </div>
     </div>
   </mat-sidenav>
@@ -61,12 +57,12 @@
       <div class="status-pills" aria-label="Publishing status">
         @for (a of state.accounts(); track a.platform) {
           <a class="pill" routerLink="/settings/accounts"
-             [matTooltip]="a.platform + ': ' + (a.publishMode === 'Live' ? 'live publishing' : a.publishMode === 'Simulated' ? 'simulated publishing' : 'not configured, demo mode')">
+             [matTooltip]="a.platform + ': ' + (a.publishMode === 'Live' ? 'posts go live' : a.publishMode === 'Simulated' ? 'practice mode' : 'not connected, practice mode')">
             <span class="platform-dot" [class]="a.platform">{{ a.platform[0] }}</span>
             @switch (a.publishMode) {
               @case ('Live') { <span class="badge ok">Live</span> }
-              @case ('Simulated') { <span class="badge warn">Simulated</span> }
-              @default { <span class="badge demo">Demo</span> }
+              @case ('Simulated') { <span class="badge warn">Practice</span> }
+              @default { <span class="badge demo">Not connected</span> }
             }
           </a>
         }
@@ -107,9 +103,9 @@
         <mat-icon>science</mat-icon>
         <span>
           @if (state.allDemo()) {
-            <strong>Demo mode.</strong> No social accounts are connected: content uses labeled sample profiles and publishing is simulated.
+            <strong>Practice mode.</strong> No social accounts are connected yet, so nothing you publish is posted. Connect Facebook or Instagram to go live.
           } @else {
-            <strong>Simulated publishing.</strong> No account can publish live right now, so nothing is posted to Instagram or Facebook.
+            <strong>Practice mode.</strong> Your accounts can’t post live right now, so nothing is posted to Instagram or Facebook.
           }
         </span>
         <a mat-button routerLink="/settings/accounts">Account setup</a>

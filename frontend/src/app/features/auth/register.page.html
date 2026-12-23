@@ -1,6 +1,6 @@
 <div class="register">
   <header class="top">
-    <a class="brand" routerLink="/login" aria-label="SocialSphere AI, back to sign in">
+    <a class="brand" routerLink="/" aria-label="SocialSphere AI home">
       <img class="logo-img" src="logo.png" alt="" width="176" height="40" />
       <span class="ai">AI</span>
     </a>
@@ -16,12 +16,12 @@
     </section>
 
     @if (options() && !options()!.registrationEnabled) {
-      <div class="alert warn" role="alert">Sign-ups are turned off on this server. Ask whoever runs it, or <a routerLink="/login">sign in</a> if you already have an account.</div>
+      <div class="alert warn" role="alert">New sign-ups are paused right now. If you already have an account, <a routerLink="/login">sign in</a>.</div>
     }
 
     @if (plans.failed()) {
       <div class="alert bad" role="alert">
-        <span>Couldn’t load the plans. Is the backend running?</span>
+        <span>We couldn’t load the plans. Please check your connection and try again.</span>
         <button mat-button type="button" (click)="plans.load(true)">Try again</button>
       </div>
     }
@@ -58,12 +58,12 @@
       </fieldset>
 
       <p class="billing-note"><mat-icon aria-hidden="true">info</mat-icon>
-        <span><strong>Billing is simulated.</strong> This is a demo: prices are for show, nothing is charged and we never ask for a card number.</span></p>
+        <span><strong>Billing is in preview.</strong> Prices are shown so you can plan, but nothing is charged yet and we never ask for a card number.</span></p>
 
       <section class="card form-card" aria-labelledby="create-title">
         <h2 id="create-title">Create your account</h2>
         @if (selected(); as p) {
-          <p class="muted small chosen">You’re signing up for the <strong>{{ p.name }}</strong> plan ({{ priceLabel(p.priceMonthlyUsd) }}{{ p.priceMonthlyUsd ? ' per month, simulated' : '' }}).</p>
+          <p class="muted small chosen">You’re signing up for the <strong>{{ p.name }}</strong> plan ({{ priceLabel(p.priceMonthlyUsd) }}{{ p.priceMonthlyUsd ? ' per month, not charged yet' : '' }}).</p>
         }
 
         <div class="two">
@@ -114,7 +114,7 @@
         @if (paid()) {
           <label class="check ack">
             <input type="checkbox" formControlName="acknowledgeSimulatedBilling" />
-            <span>I understand this is a demo: the {{ selected()?.name }} plan costs nothing here and no payment details are collected.</span>
+            <span>I understand billing is in preview: the {{ selected()?.name }} plan isn’t charged yet and no payment details are collected.</span>
           </label>
           @if (form.controls.acknowledgeSimulatedBilling.touched && form.controls.acknowledgeSimulatedBilling.invalid) {
             <span class="error-text">Please tick the box to continue.</span>
@@ -125,6 +125,7 @@
           @if (busy()) { <mat-spinner diameter="20" aria-label="Creating your account" /> }
           {{ submitLabel() }}
         </button>
+        <p class="muted small center">By creating an account you confirm you have read our <a routerLink="/privacy">privacy policy</a>.</p>
         <p class="muted small center">Already registered? <a routerLink="/login">Sign in</a></p>
       </section>
     </form>

@@ -1,0 +1,218 @@
+<!-- Hero: the question, a way in right away, and a demo that answers it -->
+<section class="hero s-wide" aria-labelledby="hero-title">
+  <div class="copy">
+    <h1 class="s-h1 h1" id="hero-title">
+      <span class="ln" sProximity>What are you</span>
+      <span class="ln" sProximity>posting</span>
+      <span class="ln" sProximity>this week?</span>
+    </h1>
+    <p class="s-lead">Type an idea and watch SocialSphere write the post, preview it on Facebook and Instagram, and put it on your calendar.</p>
+    <s-signup />
+    <ul class="trust">
+      <li><span class="material-symbols-outlined s-i" aria-hidden="true">credit_card_off</span>Free to start, no card needed</li>
+      <li><span class="material-symbols-outlined s-i" aria-hidden="true">link</span>For Facebook Pages and Instagram professional accounts</li>
+      <li><span class="material-symbols-outlined s-i" aria-hidden="true">front_hand</span>Nothing posts until you say so</li>
+    </ul>
+  </div>
+  <s-demo class="try" />
+</section>
+
+<!-- A line of verbs that keeps moving -->
+<div class="marquee" aria-hidden="true">
+  <div class="run">
+    @for (n of [1, 2]; track n) {
+      <ul>
+        @for (v of verbs; track v) {
+          <li>{{ v }}</li>
+          <li class="sep"><i class="s-dot"></i></li>
+        }
+      </ul>
+    }
+  </div>
+</div>
+
+<!-- Tour: real screens, one at a time -->
+<section class="s-sec" id="tour" aria-labelledby="tour-title">
+  <div class="s-wide">
+    <div class="s-head-block">
+      <h2 class="s-h2" id="tour-title" sReveal>Take a look inside</h2>
+      <p class="s-lead" sReveal [delay]="80">Real screens from the app, from the first idea to the scheduled post. The business in these pictures is an example.</p>
+    </div>
+
+    <div class="tour" [class.paused]="!inView()">
+      <div class="tabs" role="tablist" aria-label="Screens of the app" aria-orientation="vertical" (keydown)="keys($event)">
+        @for (t of tour; track t.id; let i = $index) {
+          <button
+            class="tab"
+            type="button"
+            role="tab"
+            [id]="'tab-' + t.id"
+            [class.on]="active() === i"
+            [attr.aria-selected]="active() === i"
+            aria-controls="tour-panel"
+            [attr.tabindex]="active() === i ? 0 : -1"
+            (click)="select(i)"
+            sRipple
+          >
+            <span class="material-symbols-outlined s-i" aria-hidden="true">{{ t.icon }}</span>
+            <span class="tx">
+              <b>{{ t.tab }}</b>
+              <span class="d">{{ t.title }}. {{ t.text }}</span>
+            </span>
+            @if (active() === i && auto()) {
+              <i class="bar" aria-hidden="true" (animationend)="next()"></i>
+            }
+          </button>
+        }
+      </div>
+
+      <div class="stage" id="tour-panel" role="tabpanel" [attr.aria-labelledby]="'tab-' + tour[active()].id" tabindex="0">
+        @for (t of [tour[active()]]; track t.id) {
+          <div class="slide">
+            <s-shot [name]="t.shot" [tilt]="3" sizes="(min-width: 64rem) 60vw, 100vw" />
+            <p class="cap"><b>{{ t.title }}.</b> {{ t.text }}</p>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Three steps; the line fills as the section scrolls into view -->
+<section class="s-sec steps" sProgress aria-labelledby="steps-title">
+  <div class="s-wide">
+    <div class="s-head-block">
+      <h2 class="s-h2" id="steps-title" sReveal>From a rough idea to a scheduled post in three steps</h2>
+    </div>
+    <ol class="rail">
+      <li class="line" aria-hidden="true"><b></b></li>
+      @for (s of steps; track s.title; let i = $index) {
+        <li class="step" sReveal="rise" [delay]="i * 120" [style.--t]="i * 0.3 + 0.02">
+          <span class="num" aria-hidden="true"><i></i><b>{{ i + 1 }}</b></span>
+          <div class="body">
+            <h3 class="s-h3">{{ s.title }}</h3>
+            <p>{{ s.text }}</p>
+          </div>
+        </li>
+      }
+    </ol>
+  </div>
+</section>
+
+<!-- What you get -->
+<section class="s-sec" aria-labelledby="bento-title">
+  <div class="s-wide">
+    <div class="s-head-block">
+      <h2 class="s-h2" id="bento-title" sReveal>Everything a week of posts needs</h2>
+      <p class="s-lead" sReveal [delay]="80">Write it, check it, plan it and send it, without moving between five different tools.</p>
+    </div>
+
+    <div class="bento">
+      <article class="tile t1 s-glass" sSpotlight sReveal="rise">
+        <div class="txt">
+          <h3 class="s-h3">Four ideas from one sentence</h3>
+          <p>Describe what you’re promoting and the AI writes up to four different posts, each with a hook, a caption, a call to action and hashtags.</p>
+          <a class="s-link" routerLink="/features" fragment="studio">See the AI Studio</a>
+        </div>
+        <div class="pic big"><s-shot name="studio" [framed]="false" [tilt]="0" ratio="634 / 570" [fx]="97.3" [fy]="39.5" [zoom]="1.754" sizes="(min-width: 80rem) 45vw, 100vw" /></div>
+      </article>
+
+      <article class="tile t2 s-glass" sSpotlight sReveal="rise" [delay]="90">
+        <div class="txt">
+          <h3 class="s-h3">See the post before anyone else does</h3>
+          <p>Flip between Instagram and Facebook to check the picture, the words and the hashtags.</p>
+          <div class="seg" role="group" aria-label="Preview for">
+            <button type="button" [class.on]="bento() === 'instagram'" [attr.aria-pressed]="bento() === 'instagram'" (click)="bento.set('instagram')">Instagram</button>
+            <button type="button" [class.on]="bento() === 'facebook'" [attr.aria-pressed]="bento() === 'facebook'" (click)="bento.set('facebook')">Facebook</button>
+          </div>
+        </div>
+        <div class="pic">
+          @if (bento() === 'instagram') {
+            <s-shot class="swap" name="composer" [framed]="false" [tilt]="0" ratio="533 / 670" [fx]="97.6" [fy]="34.2" [zoom]="1.613" sizes="(min-width: 80rem) 30vw, 70vw" />
+          } @else {
+            <s-shot class="swap" name="composerFacebook" [framed]="false" [tilt]="0" ratio="533 / 670" [fx]="97.6" [fy]="34.2" [zoom]="1.613" sizes="(min-width: 80rem) 30vw, 70vw" />
+          }
+        </div>
+      </article>
+
+      <article class="tile t3 s-glass" sSpotlight sReveal="rise" [delay]="180">
+        <div class="txt">
+          <h3 class="s-h3">A calendar that shows the gaps</h3>
+          <p>Every draft and scheduled post in your own time zone, by month, week or list.</p>
+        </div>
+        <div class="pic"><s-shot name="calendar" [framed]="false" [tilt]="0" ratio="1135 / 828" [fx]="92.9" [fy]="87.5" [zoom]="1.087" sizes="(min-width: 80rem) 40vw, 100vw" /></div>
+      </article>
+
+      <article class="tile t4 s-glass" sSpotlight sReveal="rise">
+        <div class="txt">
+          <h3 class="s-h3">Stories, slide by slide</h3>
+          <p>Design vertical stories with polls and question stickers, then keep them as drafts.</p>
+        </div>
+        <div class="pic"><s-shot name="story" [framed]="false" [tilt]="0" ratio="785 / 743" [fx]="42.9" [fy]="81.1" [zoom]="1.587" sizes="(min-width: 80rem) 30vw, 100vw" /></div>
+      </article>
+
+      <article class="tile t5 s-glass" sSpotlight sReveal="rise" [delay]="90">
+        <div class="txt">
+          <h3 class="s-h3">Connect once</h3>
+          <p>Link your Facebook Page and Instagram account in Meta’s own window. We never see your password.</p>
+        </div>
+        <div class="pic"><s-shot name="accounts" [framed]="false" [tilt]="0" ratio="540 / 316" [fx]="32.0" [fy]="54.1" [zoom]="1.773" sizes="(min-width: 80rem) 30vw, 100vw" /></div>
+      </article>
+
+      <article class="tile t6 s-glass" sSpotlight sReveal="rise" [delay]="180">
+        <div class="txt">
+          <h3 class="s-h3">You stay in charge</h3>
+          <ul class="s-ticks">
+            <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span>Nothing is posted until you publish it or the time you chose arrives.</li>
+            <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span>Edit or unschedule a post any time before it goes out.</li>
+            <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span>Disconnect an account whenever you like.</li>
+          </ul>
+        </div>
+        <span class="material-symbols-outlined deco" aria-hidden="true">verified_user</span>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- Facebook and Instagram -->
+<section class="s-sec platforms" aria-labelledby="plat-title">
+  <div class="s-wide plat-grid">
+    <div class="plat-copy">
+      <h2 class="s-h2" id="plat-title" sReveal>Made for Facebook Pages and Instagram</h2>
+      <p class="s-lead" sReveal [delay]="80">SocialSphere works with Facebook Pages and Instagram professional (business or creator) accounts. Approve it once in Meta’s window, pick your Page, and you’re ready.</p>
+      <p class="s-muted" sReveal [delay]="140">Posting to your own accounts comes with the Enterprise and Organization plans. The free plan lets you practice everything else.</p>
+      <div sReveal [delay]="200"><a class="s-btn s-btn-lg" routerLink="/facebook-instagram" sRipple>How connecting works</a></div>
+    </div>
+    <div class="fan" aria-hidden="true">
+      <div class="f1" sParallax="0.06"><s-shot name="composerFacebook" [tilt]="4" ratio="533 / 864" [fx]="97.6" [fy]="65.0" [zoom]="1.250" sizes="(min-width: 64rem) 28vw, 70vw" /></div>
+      <div class="f2" sParallax="-0.05"><s-shot name="composer" [tilt]="4" ratio="533 / 864" [fx]="97.6" [fy]="65.0" [zoom]="1.250" sizes="(min-width: 64rem) 28vw, 70vw" /></div>
+    </div>
+  </div>
+</section>
+
+<!-- Plans -->
+<section class="s-sec" aria-labelledby="plans-title">
+  <div class="s-wide">
+    <div class="s-head-block center">
+      <h2 class="s-h2" id="plans-title" sReveal>Start free. Look around.</h2>
+      <p class="s-lead" sReveal [delay]="80">Plans are shown as a preview, so nothing is charged yet and we never ask for a card.</p>
+    </div>
+    <s-plans [compact]="true" />
+    <p class="more"><a class="s-link" routerLink="/pricing">Compare every plan</a></p>
+  </div>
+</section>
+
+<!-- Questions -->
+<section class="s-sec-tight" aria-labelledby="faq-title">
+  <div class="s-wrap">
+    <div class="s-head-block center">
+      <h2 class="s-h2" id="faq-title" sReveal>Questions people ask first</h2>
+    </div>
+    <s-faq [items]="faq" [firstOpen]="true" />
+    <p class="more"><a class="s-link" routerLink="/faq">See all the questions</a></p>
+  </div>
+</section>
+
+<section class="s-sec-tight">
+  <s-cta-band />
+</section>

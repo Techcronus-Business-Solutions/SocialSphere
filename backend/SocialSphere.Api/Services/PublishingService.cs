@@ -1,4 +1,5 @@
 using SocialSphere.Api.Models;
+using SocialSphere.Api.Services.Media;
 
 namespace SocialSphere.Api.Services;
 
@@ -22,7 +23,7 @@ public sealed class PublishingService(
 
         // Demo content is never published live, whatever the account state.
         if (req.IsDemoContent && status.PublishMode == PublishMode.Live)
-            reasons.Add("This post is labeled demo content, so it was not sent to a real account.");
+            reasons.Add("This post is sample content, so it wasn't sent to your real account.");
 
         var live = status.PublishMode == PublishMode.Live && !req.IsDemoContent;
 
@@ -31,33 +32,29 @@ public sealed class PublishingService(
         if (live && req.HasVideo)
         {
             return await Record(Result(req, PublishMode.Live, false, false, null, null,
-                "Live video posting isn't supported yet, so nothing was posted. Remove the video to post the picture and text, or use a simulated account.",
-                ["Pictures and text can be published live. Videos are simulated only."]));
+                "Videos can't be posted live yet, so nothing was posted. Remove the video to post the picture and text.",
+                ["Pictures and text can be posted live. Videos can't yet."]));
         }
 
-        if (live && req.Platform == SocialPlatform.Instagram && string.IsNullOrWhiteSpace(req.ImageUrl))
+        if (live && req.Platform == SocialPlatform.Instagram && InstagramPictureProblem(req) is { } problem)
         {
-            return await Record(Result(req, status.PublishMode, false, false, null, null,
-                req.LocalImage is not null
-                    ? "Instagram can't fetch pictures stored in SocialSphere. A live Instagram post needs a public image URL (JPEG). Facebook posts can use stored pictures."
-                    : "Instagram posts need an image. Add a public image URL (JPEG) to publish live.",
-                ["Instagram's API can't publish text-only posts."]));
+            return await Record(Result(req, status.PublishMode, false, false, null, null, problem,
+                ["Instagram posts need a JPEG picture. Text-only posts aren't possible on Instagram."]));
         }
 
         if (!live)
         {
             if (reasons.Count == 0) reasons.AddRange(status.Notices);
             if (req.Platform == SocialPlatform.Instagram && string.IsNullOrWhiteSpace(req.ImageUrl))
-                reasons.Add("Note: a live Instagram post would also need a public image URL.");
+                reasons.Add("Note: live Instagram posts need a JPEG picture. Add one in the composer.");
             var fakeId = $"sim_{req.Platform.ToString().ToLowerInvariant()}_{Guid.NewGuid():N}"[..28];
-            var label = status.Configured ? status.DisplayName : "Demo account";
             return await Record(Result(req, status.Configured ? PublishMode.Simulated : PublishMode.Demo, true, true, fakeId, null,
-                $"Simulated publish to {label} on {req.Platform}. Nothing was posted.", reasons));
+                $"Practice publish. Nothing was posted to {req.Platform}.", reasons));
         }
 
         var token = store.UnprotectToken(account!);
         if (token is null)
-            return await Record(Result(req, PublishMode.Live, false, false, null, null, "The stored access token can't be used. Re-enter it on the Accounts page.", []));
+            return await Record(Result(req, PublishMode.Live, false, false, null, null, $"Your {req.Platform} connection needs to be set up again. Click Reconnect with {req.Platform} on the Social accounts page.", []));
 
         MetaGraphClient.GraphResult res;
         if (req.Platform == SocialPlatform.Instagram)
@@ -70,17 +67,57 @@ public sealed class PublishingService(
         if (!res.Ok)
         {
             logger.LogWarning("Live publish to {Platform} failed: {Error}", req.Platform, res.Error);
-            return await Record(Result(req, PublishMode.Live, false, false, null, null, res.Error ?? "Publishing failed.", []));
+            return await Record(Result(req, PublishMode.Live, false, false, null, null, res.Error ?? "Publishing failed. Please try again in a few minutes.", []));
         }
 
         var body = res.Body!.Value;
         var postId = body.TryGetProperty("post_id", out var pid) ? pid.GetString()
                    : body.TryGetProperty("id", out var id) ? id.GetString() : null;
-        var hint = req.Platform == SocialPlatform.Facebook && postId is not null ? $"https://www.facebook.com/{postId}" : null;
+        var hint = req.Platform == SocialPlatform.Facebook && postId is not null ? $"https://www.facebook.com/{postId}"
+                 : req.Platform == SocialPlatform.Instagram && postId is not null ? await graph.GetInstagramPermalinkAsync(postId, token, ct)
+                 : null;
 
         return await Record(Result(req, PublishMode.Live, true, false, postId, hint,
             $"Published to {status.DisplayName} on {req.Platform}.", []));
     }
+
+    /// <summary>
+    /// What stops a live Instagram post before anything is sent, in plain words, or null when it can go. Instagram feed
+    /// posts need one JPEG picture, between 4:5 (tall) and 1.91:1 (wide), under 8 MB, that Instagram can download.
+    /// </summary>
+    private string? InstagramPictureProblem(PublishRequest req)
+    {
+        if (req.LocalImage is { } local)
+        {
+            if (local.ContentType != "image/jpeg")
+                return $"Instagram only accepts JPEG pictures, and this one is {(local.ContentType == "image/png" ? "a PNG" : "a WebP")}. Upload it again as a .jpg (JPEG) file.";
+
+            try
+            {
+                if (new FileInfo(local.Path).Length > InstagramMaxPictureBytes)
+                    return "Instagram only accepts pictures up to 8 MB. Upload a smaller JPEG.";
+                if (ImageInspector.Inspect(File.ReadAllBytes(local.Path)).Info is { } info)
+                {
+                    var ratio = (double)info.Width / info.Height;
+                    if (ratio < InstagramMinRatio || ratio > InstagramMaxRatio)
+                        return $"Instagram feed pictures must be between 4:5 (tall) and 1.91:1 (wide). This one is {info.Width} × {info.Height}. Crop it and upload it again.";
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return "We couldn't read the picture. Please upload it again in the composer.";
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(req.ImageUrl)) return null;
+        if (req.LocalImage is null) return "Instagram posts need a picture. Add one in the composer.";
+        logger.LogWarning("A live Instagram post couldn't be sent: Instagram downloads pictures from the internet and Meta__PublicBaseUrl isn't set. Set it to the public https address of this API (a tunnel, see the README) and restart.");
+        return "Live Instagram posting isn't available right now, so this post wasn't sent. Facebook posts are not affected. Please try again later.";
+    }
+
+    private const long InstagramMaxPictureBytes = 8 * 1024 * 1024;
+    private const double InstagramMinRatio = 0.8;     // 4:5
+    private const double InstagramMaxRatio = 1.91;    // 1.91:1
 
     private static PublishResultDto Result(PublishRequest req, PublishMode mode, bool success, bool simulated,
         string? postId, string? permalink, string message, IReadOnlyList<string> reasons) =>

@@ -1,12 +1,14 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Microsoft.Extensions.Options;
+using SocialSphere.Api.Models;
 using SocialSphere.Api.Options;
 
 namespace SocialSphere.Api.Services;
 
 /// <summary>
-/// Remembers two short-lived things for "Connect with Facebook", in memory only (nothing here is written to disk or the
+/// Remembers two short-lived things for "Connect with Facebook" (and "Connect with Instagram", which is the same login
+/// asking for different permissions and ending in a different account), in memory only (nothing here is written to disk or the
 /// database, and a restart of the API simply ends any login in progress):
 ///
 /// 1. The login "state": a random one-time value created when the person clicks Connect and checked when Facebook sends
@@ -22,9 +24,12 @@ public sealed class FacebookLoginStore(TimeProvider time, IOptions<MetaOptions> 
     /// <summary>A person can have a few logins open (another tab, a retry) but not an unlimited pile.</summary>
     private const int MaxOpenPerUser = 5;
 
-    public sealed record Pending(Guid UserId, string UserToken, IReadOnlyList<MetaGraphClient.FacebookPage> Pages, DateTimeOffset ExpiresAt);
+    public sealed record Pending(Guid UserId, SocialPlatform Platform, string UserToken, IReadOnlyList<MetaGraphClient.FacebookPage> Pages, DateTimeOffset ExpiresAt);
 
-    private sealed record Started(Guid UserId, DateTimeOffset ExpiresAt);
+    /// <summary>Who started a login and for which platform. The platform is fixed here, so a return can't be turned into the other one.</summary>
+    public sealed record Login(Guid UserId, SocialPlatform Platform);
+
+    private sealed record Started(Guid UserId, SocialPlatform Platform, DateTimeOffset ExpiresAt);
 
     private readonly ConcurrentDictionary<string, Started> _started = new();
     private readonly ConcurrentDictionary<string, Pending> _pending = new();
@@ -32,7 +37,7 @@ public sealed class FacebookLoginStore(TimeProvider time, IOptions<MetaOptions> 
     private TimeSpan Lifetime => TimeSpan.FromSeconds(options.Value.EffectiveLoginSeconds);
 
     /// <summary>Starts a login for this person and returns the state to send to Facebook.</summary>
-    public string Begin(Guid userId)
+    public string Begin(Guid userId, SocialPlatform platform = SocialPlatform.Facebook)
     {
         Sweep();
 
@@ -42,20 +47,20 @@ public sealed class FacebookLoginStore(TimeProvider time, IOptions<MetaOptions> 
             _started.TryRemove(old.Key, out _);
 
         var state = NewKey();
-        _started[state] = new Started(userId, time.GetUtcNow() + Lifetime);
+        _started[state] = new Started(userId, platform, time.GetUtcNow() + Lifetime);
         return state;
     }
 
-    /// <summary>Uses up a state. Returns the person who started it, or null if it is unknown, already used or too old.</summary>
-    public Guid? Redeem(string? state)
+    /// <summary>Uses up a state. Returns who started it and for which platform, or null if it is unknown, already used or too old.</summary>
+    public Login? Redeem(string? state)
     {
         if (string.IsNullOrEmpty(state) || state.Length > 200) return null;
         if (!_started.TryRemove(state, out var s)) return null;
-        return s.ExpiresAt > time.GetUtcNow() ? s.UserId : null;
+        return s.ExpiresAt > time.GetUtcNow() ? new Login(s.UserId, s.Platform) : null;
     }
 
     /// <summary>Holds the Pages Facebook offered while the person picks one. Returns the session ID for the browser.</summary>
-    public string Hold(Guid userId, string userToken, IReadOnlyList<MetaGraphClient.FacebookPage> pages)
+    public string Hold(Guid userId, SocialPlatform platform, string userToken, IReadOnlyList<MetaGraphClient.FacebookPage> pages)
     {
         Sweep();
 
@@ -64,7 +69,7 @@ public sealed class FacebookLoginStore(TimeProvider time, IOptions<MetaOptions> 
             _pending.TryRemove(old.Key, out _);
 
         var id = NewKey();
-        _pending[id] = new Pending(userId, userToken, pages, time.GetUtcNow() + Lifetime);
+        _pending[id] = new Pending(userId, platform, userToken, pages, time.GetUtcNow() + Lifetime);
         return id;
     }
 

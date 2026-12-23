@@ -21,7 +21,7 @@ public sealed partial class StoryAiService(AppDbContext db, CurrentUser current,
     public bool UsesOpenAi => openAi.IsConfigured;
 
     private const string StickerNote =
-        "Polls, quizzes, question boxes, sliders and links work inside SocialSphere (planning and preview). Instagram's API can't publish them, so they won't appear on a story published from here.";
+        "Polls, quizzes, question boxes, sliders and links work inside SocialSphere (planning and preview). Instagram doesn't let apps publish them, so they won't appear on a story posted from here.";
 
     [GeneratedRegex(@"\bslides?\s*#?\d{1,2}", RegexOptions.IgnoreCase)]
     private static partial Regex NamesASlide();
@@ -41,7 +41,7 @@ public sealed partial class StoryAiService(AppDbContext db, CurrentUser current,
             // Nothing usable came out: fall back to the built-in writer rather than hand back an empty story.
             copy = StoryDemoWriter.Write(brief);
             source = ContentSource.DemoFallback; model = null;
-            notice ??= "The story could not be built from OpenAI's answer. Showing demo content instead.";
+            notice ??= "The AI's answer couldn't be turned into a story, so this one comes from our sample writer.";
             check = StoryValidator.Check(Build(copy.Slides, brief), current.Id, media);
         }
 
@@ -63,13 +63,13 @@ public sealed partial class StoryAiService(AppDbContext db, CurrentUser current,
             {
                 if (StoryParser.ParseStory(outcome.Content, brief) is { } parsed)
                     return (parsed, ContentSource.OpenAI, openAi.Model, null);
-                notice = "OpenAI's answer could not be used. Showing demo content instead.";
+                notice = "The AI's answer couldn't be used, so this story comes from our sample writer. You can try again.";
             }
-            else notice = $"{outcome.Failure} Showing demo content instead.";
+            else notice = $"{outcome.Failure} This story comes from our sample writer instead. You can try again.";
         }
         else
         {
-            notice = "OpenAI is not configured, so this story comes from the built-in demo writer. Add OpenAI__ApiKey to your .env file to write with OpenAI.";
+            notice = "AI writing isn't switched on yet, so this story comes from our sample writer.";
         }
         return (StoryDemoWriter.Write(brief), ContentSource.DemoFallback, null, notice);
     }
@@ -120,13 +120,13 @@ public sealed partial class StoryAiService(AppDbContext db, CurrentUser current,
             {
                 revised = StoryParser.ParseRefine(outcome.Content, brief, slides.Count, maxSlides);
                 if (revised is not null) { source = ContentSource.OpenAI; model = openAi.Model; }
-                else notice = "OpenAI's answer could not be used, so I used the built-in writer instead.";
+                else notice = "The AI's answer couldn't be used, so I used our sample writer instead.";
             }
-            else notice = $"{outcome.Failure} I used the built-in writer instead.";
+            else notice = $"{outcome.Failure} I used our sample writer instead.";
         }
         else
         {
-            notice = "OpenAI is not configured, so this answer comes from the built-in demo writer, which only understands simple instructions.";
+            notice = "AI writing isn't switched on yet, so this answer comes from our sample writer, which only understands simple instructions.";
         }
         revised ??= StoryDemoWriter.Refine(copies, brief, instruction, only is null ? "story" : "slide", only, maxSlides);
 
@@ -201,5 +201,5 @@ public sealed partial class StoryAiService(AppDbContext db, CurrentUser current,
     }
 
     private static string Label(ContentSource source, string? model) =>
-        source == ContentSource.OpenAI ? $"Written with OpenAI ({model})" : "Demo content from the built-in writer";
+        source == ContentSource.OpenAI ? "Written by AI" : "Sample content from our writer";
 }

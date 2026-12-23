@@ -34,6 +34,12 @@ public sealed class MediaOptions
     /// <summary>How long a video playback link works, in seconds (see <c>MediaTicketService</c>). 15 minutes by default.</summary>
     public int TicketSeconds { get; set; } = 900;
 
+    /// <summary>
+    /// How long a public picture link for Instagram works, in seconds (Media__PublicLinkSeconds). Instagram downloads the
+    /// picture while the post is being published, so a few minutes is plenty. 10 minutes by default.
+    /// </summary>
+    public int PublicLinkSeconds { get; set; } = 600;
+
     public long EffectiveMaxBytes => Math.Clamp(MaxBytes, 100 * 1024, CeilingBytes);
 
     public long EffectiveMaxVideoBytes => Math.Clamp(MaxVideoBytes, 1024 * 1024, VideoCeilingBytes);

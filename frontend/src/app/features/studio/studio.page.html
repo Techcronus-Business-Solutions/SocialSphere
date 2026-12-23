@@ -155,9 +155,9 @@
         @if (!result()) {
           <p class="small provider">
             @if (s.aiConfigured) {
-              <span class="badge ok plain">OpenAI is connected</span> <span class="muted">Ideas are written by {{ s.model }}.</span>
+              <span class="badge ok plain">AI writing is on</span> <span class="muted">Your ideas are written by AI.</span>
             } @else {
-              <span class="badge demo plain">Demo writer</span> <span class="muted">OpenAI isn’t set up, so ideas come from the built-in writer and are labeled as demo content.</span>
+              <span class="badge demo plain">Sample writer</span> <span class="muted">AI writing isn’t switched on yet, so ideas come from our sample writer and are labeled as sample content.</span>
             }
           </p>
         }

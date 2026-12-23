@@ -1,0 +1,194 @@
+<a class="skip" href="#top" (click)="jump($event, 'top')">Skip to the main content</a>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" routerLink="/" aria-label="SocialSphere AI home">
+      <img src="logo.png" alt="" width="176" height="40" />
+      <span class="ai">AI</span>
+    </a>
+    <nav class="links" aria-label="Sections">
+      <a href="#features" (click)="jump($event, 'features')">Features</a>
+      <a href="#how" (click)="jump($event, 'how')">How it works</a>
+      <a href="#plans" (click)="jump($event, 'plans')">Plans</a>
+      <a href="#faq" (click)="jump($event, 'faq')">Questions</a>
+    </nav>
+    <span class="grow"></span>
+    <a class="btn quiet" routerLink="/login">Sign in</a>
+    <a class="btn solid" routerLink="/register">Get started</a>
+  </div>
+</header>
+
+<main id="top">
+  <!-- Hero -->
+  <section class="hero wrap" aria-labelledby="hero-title">
+    <div class="hero-copy">
+      <h1 id="hero-title">Plan a week of social posts in one sitting.</h1>
+      <p class="lede">
+        Say what you want to promote. {{ appName }} writes the captions, hashtags and stories, shows how each post will look on
+        Instagram and Facebook, and sends it at the time you choose.
+      </p>
+      <div class="cta">
+        <a class="btn solid big" routerLink="/register">Start free</a>
+        <a class="btn line big" routerLink="/login">Sign in</a>
+      </div>
+      <p class="fine">The free plan needs no card. Upgrade only if you want to post to your own accounts.</p>
+    </div>
+
+    <figure class="example" aria-label="Example: a post drafted for Instagram and placed on the week's calendar">
+      <div class="composer" aria-hidden="true">
+        <div class="tabs">
+          <span class="tab on"><i class="dot ig"></i>Instagram</span>
+          <span class="tab"><i class="dot fb"></i>Facebook</span>
+          <span class="grow"></span>
+          <span class="hint">Maple &amp; Bean Coffee</span>
+        </div>
+        <div class="body">
+          <img class="pic" src="landing/autumn.jpg" alt="" width="216" height="270" />
+          <div class="text">
+            <p>Something is brewing. Our autumn menu starts Monday: pumpkin cortado, spiced chai and a maple oat latte.</p>
+            <p>Come in before 10 and ask about our new loyalty card.</p>
+            <p class="tags">#autumnmenu #pumpkincortado #maplebean</p>
+          </div>
+        </div>
+        <div class="foot">
+          <span class="when"><mat-icon>schedule</mat-icon>Tuesday, 9:00 am</span>
+          <span class="go">Schedule</span>
+        </div>
+      </div>
+
+      <div class="week" aria-hidden="true">
+        @for (d of week; track d.day) {
+          <div class="day" [class.empty]="!d.posts.length" [class.hot]="d.day === 'Tue'">
+            <span class="dname">{{ d.day }}</span>
+            @for (p of d.posts; track $index) {
+              <span class="post" [class.ig]="p.on === 'instagram'" [class.fb]="p.on === 'facebook'" [class.hl]="p.highlight">
+                <b>{{ p.title }}</b>
+                <small>{{ p.time }}</small>
+              </span>
+            }
+          </div>
+        }
+      </div>
+      <figcaption>An example of the screens you’ll use: a post written, previewed and placed on the week.</figcaption>
+    </figure>
+  </section>
+
+  <!-- Features -->
+  <section class="features wrap" id="features" aria-labelledby="features-title">
+    <div class="features-intro">
+      <h2 id="features-title">Everything you need to post consistently</h2>
+      <p>One place to think of what to say, check how it looks, and decide when it goes out. No spreadsheets, no switching between apps.</p>
+      <a class="btn solid" routerLink="/register">Create your account</a>
+    </div>
+    <ul class="feature-list">
+      @for (f of features; track f.title) {
+        <li>
+          <mat-icon aria-hidden="true">{{ f.icon }}</mat-icon>
+          <div>
+            <h3>{{ f.title }}</h3>
+            <p>{{ f.text }}</p>
+          </div>
+        </li>
+      }
+    </ul>
+  </section>
+
+  <!-- How it works -->
+  <section class="how" id="how" aria-labelledby="how-title">
+    <div class="wrap">
+      <h2 id="how-title">From idea to scheduled in three steps</h2>
+      <ol class="steps">
+        @for (s of steps; track s.title) {
+          <li>
+            <h3>{{ s.title }}</h3>
+            <p>{{ s.text }}</p>
+          </li>
+        }
+      </ol>
+    </div>
+  </section>
+
+  <!-- Plans -->
+  <section class="plans wrap" id="plans" aria-labelledby="plans-title">
+    <div class="plans-head">
+      <h2 id="plans-title">Pick the plan that fits how often you post</h2>
+      <p>Start on the free plan and move up when you’re ready to post to your own accounts. Bigger plans include everything in the smaller ones.</p>
+    </div>
+
+    @if (plans.failed()) {
+      <div class="problem" role="alert">
+        <span>The plans couldn’t be shown just now. Please check your connection and try again.</span>
+        <button class="btn line" type="button" (click)="plans.load(true)">Try again</button>
+      </div>
+    }
+
+    <div class="plan-grid" [attr.aria-busy]="!plans.catalog() && !plans.failed()">
+      @if (!plans.catalog() && !plans.failed()) {
+        @for (n of [1, 2, 3]; track n) { <div class="plan skeleton" aria-hidden="true"></div> }
+      }
+      @for (p of plans.catalog(); track p.tier) {
+        <article class="plan" [class.pick]="p.recommended" [attr.aria-label]="p.name + ' plan'">
+          <header>
+            <h3>{{ p.name }}</h3>
+            @if (p.recommended) { <span class="flag">Most popular</span> }
+          </header>
+          <p class="price">
+            <span class="amount">{{ priceLabel(p.priceMonthlyUsd) }}</span>
+            <span class="per">{{ p.priceMonthlyUsd > 0 ? 'per month' : 'no card needed' }}</span>
+          </p>
+          <p class="tag">{{ p.tagline }}</p>
+          <ul>
+            @for (r of planLines; track r.key) {
+              <li [class.off]="!planLineOn(r, p)">
+                <mat-icon aria-hidden="true">{{ planLineOn(r, p) ? 'check' : 'remove' }}</mat-icon>
+                <span>{{ planLine(r, p) }}</span>
+              </li>
+            }
+          </ul>
+          <a class="btn big" [class.solid]="!p.recommended" [class.light]="p.recommended" routerLink="/register" [queryParams]="{ plan: p.tier }">{{ buttonLabel(p) }}</a>
+        </article>
+      }
+    </div>
+    <p class="fine center">Billing is in preview. You can sign up for any plan without entering card details, and nothing is charged yet.</p>
+  </section>
+
+  <!-- Questions -->
+  <section class="faq wrap" id="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">Questions you might have</h2>
+    <div class="qa">
+      @for (item of questions; track item.q) {
+        <details>
+          <summary>{{ item.q }}</summary>
+          <p>{{ item.a }}</p>
+        </details>
+      }
+    </div>
+  </section>
+
+  <!-- Closing call to action -->
+  <section class="closing" aria-labelledby="closing-title">
+    <div class="wrap closing-in">
+      <h2 id="closing-title">Your next week of posts can be ready today.</h2>
+      <div class="cta">
+        <a class="btn white big" routerLink="/register">Create a free account</a>
+        <a class="btn ghost big" routerLink="/login">Sign in</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="foot-bar">
+  <div class="wrap foot-in">
+    <a class="brand" routerLink="/" aria-label="SocialSphere AI home">
+      <img src="logo.png" alt="" width="140" height="32" />
+      <span class="ai">AI</span>
+    </a>
+    <nav aria-label="Account">
+      <a routerLink="/login">Sign in</a>
+      <a routerLink="/register">Create account</a>
+      <a href="#plans" (click)="jump($event, 'plans')">Plans</a>
+      <a routerLink="/privacy">Privacy policy</a>
+    </nav>
+    <p class="muted small">© {{ year }} {{ appName }}</p>
+  </div>
+</footer>

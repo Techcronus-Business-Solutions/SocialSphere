@@ -162,7 +162,7 @@ internal static partial class StoryDemoRefiner
         if (!recognised)
         {
             return new RefineCopy(problem ??
-                $"I'm the built-in demo writer, not OpenAI, so I only understand simple instructions. Try {Examples}. I haven't changed anything.", slides);
+                $"I'm our sample writer, so I only understand simple instructions. Try {Examples}. I haven't changed anything.", slides);
         }
 
         var reply = "Done: " + string.Join(", ", notes) + ".";

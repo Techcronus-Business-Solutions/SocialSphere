@@ -83,5 +83,5 @@ export const RIGHTS: Right[] = [
   { key: 'scheduleDays', text: (l) => `Schedule up to ${fmt(l.scheduleDays)} days ahead`, on: always },
   { key: 'ideas', text: (l) => `${fmt(l.ideasPerGeneration)} AI ideas per request`, on: always },
   { key: 'ai', text: (l) => `${fmt(l.aiRequestsPerTenMinutes)} AI requests every 10 minutes`, on: always },
-  { key: 'live', text: (l) => (l.livePublishing ? 'Publish to a real account' : 'Simulated publishing only'), on: (l) => l.livePublishing },
+  { key: 'live', text: (l) => (l.livePublishing ? 'Post to your Facebook and Instagram accounts' : 'Practice publishing (nothing is posted)'), on: (l) => l.livePublishing },
 ];

@@ -1,3 +1,5 @@
+using SocialSphere.Api.Models;
+
 namespace SocialSphere.Api.Options;
 
 /// <summary>
@@ -59,6 +61,28 @@ public sealed class MetaOptions
 
     /// <summary>The permissions asked for in the login dialog: enough to list Pages, post to them and read their engagement.</summary>
     public const string LoginScopes = "pages_show_list,pages_manage_posts,pages_read_engagement";
+
+    /// <summary>
+    /// The permissions asked for when connecting Instagram: list the Pages (the Instagram account hangs off a Page), read
+    /// them, and publish to the linked Instagram professional account.
+    /// </summary>
+    public const string InstagramLoginScopes = "pages_show_list,pages_read_engagement,instagram_basic,instagram_content_publish";
+
+    /// <summary>
+    /// Optional. The public https address of this API, for example the address a tunnel gives you
+    /// (Meta__PublicBaseUrl). Instagram downloads each picture itself, so it can only be given a picture at an address
+    /// the whole internet can reach; Facebook posts don't need this because the picture is uploaded to Meta directly.
+    /// </summary>
+    public string? PublicBaseUrl { get; set; }
+
+    /// <summary>The public address without a trailing slash, or null when it isn't set or isn't an https address.</summary>
+    public string? EffectivePublicBaseUrl =>
+        Uri.TryCreate(PublicBaseUrl?.Trim(), UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(u.Query) && string.IsNullOrEmpty(u.Fragment)
+            ? u.GetLeftPart(UriPartial.Path).TrimEnd('/')
+            : null;
+
+    /// <summary>The login permissions for a platform: what to list in the dialog when no configuration ID is set.</summary>
+    public static string ScopesFor(SocialPlatform platform) => platform == SocialPlatform.Instagram ? InstagramLoginScopes : LoginScopes;
 
     /// <summary>The address of the Angular app without a trailing slash, or null if Meta__AppUrl isn't a web address.</summary>
     public string? EffectiveAppUrl =>

@@ -1,0 +1,52 @@
+<section class="s-wide s-phero">
+  <h1 class="s-h1">Everything between the idea and the post</h1>
+  <p class="s-lead">One place to write, preview, schedule and keep track of your Facebook and Instagram posts.</p>
+</section>
+
+<nav class="subnav" aria-label="On this page">
+  <div class="s-wide inner">
+    @for (f of features; track f.id) {
+      <button type="button" [class.on]="current() === f.id" [attr.aria-current]="current() === f.id ? 'true' : null" (click)="go(f.id)">
+        <span class="material-symbols-outlined s-i" aria-hidden="true">{{ f.icon }}</span>{{ label(f.id) }}
+      </button>
+    }
+  </div>
+</nav>
+
+@for (f of features; track f.id; let i = $index) {
+  <section class="feat s-wide s-anchor" [id]="f.id" [class.flip]="i % 2 === 1" [attr.aria-labelledby]="f.id + '-t'">
+    <div class="ftxt">
+      <span class="ficon" aria-hidden="true"><span class="material-symbols-outlined s-i">{{ f.icon }}</span></span>
+      <h2 class="s-h2 fh" [id]="f.id + '-t'" sReveal>{{ f.title }}</h2>
+      <p class="s-lead" sReveal [delay]="60">{{ f.lead }}</p>
+      <ul class="s-ticks" sReveal [delay]="120">
+        @for (p of f.points; track p) {
+          <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>{{ p }}</span></li>
+        }
+      </ul>
+      <a class="s-link" routerLink="/register">Try it free</a>
+    </div>
+    <div class="fpic" sParallax="0.035">
+      <div sReveal="tilt"><s-shot [name]="f.shot" [tilt]="3" sizes="(min-width: 64rem) 55vw, 100vw" /></div>
+    </div>
+  </section>
+}
+
+<section class="s-sec s-wide" aria-labelledby="more-t">
+  <div class="s-head-block">
+    <h2 class="s-h2" id="more-t" sReveal>And the small things that save you time</h2>
+  </div>
+  <ul class="more">
+    @for (m of more; track m.title; let i = $index) {
+      <li class="mtile s-glass" sSpotlight sReveal="rise" [delay]="(i % 4) * 70">
+        <span class="material-symbols-outlined s-i mi" aria-hidden="true">{{ m.icon }}</span>
+        <h3 class="s-h3">{{ m.title }}</h3>
+        <p>{{ m.text }}</p>
+      </li>
+    }
+  </ul>
+</section>
+
+<section class="s-sec-tight">
+  <s-cta-band />
+</section>

@@ -179,6 +179,24 @@ public sealed class MediaController(
         return PhysicalFile(store.PathFor(who.UserId, who.Name), MediaStore.ContentTypeFor(who.Name), enableRangeProcessing: true);
     }
 
+    /// <summary>
+    /// Serves one picture to Instagram's servers, from the short-lived public link made for a live Instagram post (see
+    /// <see cref="PublicImageLinks"/>). No sign-in token is possible there, so the signed link itself proves which picture
+    /// it is for and until when. Only pictures are served this way, never videos or anything else in the folder.
+    /// </summary>
+    [AllowAnonymous]
+    [AcceptVerbs("GET", "HEAD", Route = "public/{ticket}/{fileName}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public IActionResult PublicImage(string ticket, string fileName)
+    {
+        if (tickets.VerifyImageLink(ticket) is not { } who || !MediaStore.IsImageName(who.Name) || !store.Exists(who.UserId, who.Name))
+            return NotFoundMedia();
+
+        SafeHeaders();
+        Response.Headers["Cache-Control"] = "private, max-age=600";
+        return PhysicalFile(store.PathFor(who.UserId, who.Name), MediaStore.ContentTypeFor(who.Name), enableRangeProcessing: true);
+    }
+
     /// <summary>Deletes an uploaded file that no post or story uses (for example one the user picked and then removed before saving).</summary>
     [HttpDelete("{name}")]
     public async Task<IActionResult> Delete(string name, CancellationToken ct)

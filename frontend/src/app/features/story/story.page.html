@@ -114,8 +114,8 @@
                   </div>
                   <div class="row">
                     @if (s.isSample) { <span class="badge demo plain">Sample</span> }
-                    @else if (s.source === 'OpenAI') { <span class="badge ok plain">OpenAI</span> }
-                    @else if (s.source === 'DemoFallback') { <span class="badge demo plain">Demo content</span> }
+                    @else if (s.source === 'OpenAI') { <span class="badge ok plain">AI</span> }
+                    @else if (s.source === 'DemoFallback') { <span class="badge demo plain">Sample content</span> }
                   </div>
                   <div class="row actions">
                     @if (confirmDeleteId() === s.id) {
@@ -164,7 +164,7 @@
     }
 
     <p class="alert info small note" role="note">
-      Stickers (polls, quizzes, question boxes, sliders, links) are for planning inside SocialSphere. Stories are saved here as drafts: publishing stories isn’t part of this version, and Instagram’s API can’t publish those stickers at all.
+      Stickers (polls, quizzes, question boxes, sliders, links) are for planning inside SocialSphere. Stories are saved here as drafts: posting stories to Instagram isn’t available yet, and Instagram doesn’t let apps publish those stickers at all.
     </p>
 
     <div class="work">
@@ -315,7 +315,7 @@
                       </label>
                     }
                   }
-                  <p class="small muted">Shown in planning only: nobody can tap it here, and Instagram’s API can’t publish this sticker.</p>
+                  <p class="small muted">Shown in planning only: nobody can tap it here, and Instagram doesn’t let apps publish this sticker.</p>
                 }
 
                 <details class="pos">
@@ -473,7 +473,7 @@
                 @for (s of suggestions; track s) { <button type="button" class="pill" (click)="ask(s)" [disabled]="thinking()">{{ s }}</button> }
               </div>
             }
-            <p class="small muted">Without an OpenAI key the built-in demo writer answers. It understands simple requests like “make it shorter”, “add a poll to slide 2” or “use the ocean colours”, and says when it can’t.</p>
+            <p class="small muted">When AI writing is switched off, our sample writer answers instead. It understands simple requests like “make it shorter”, “add a poll to slide 2” or “use the ocean colours”, and says when it can’t.</p>
           </div>
         }
       </aside>

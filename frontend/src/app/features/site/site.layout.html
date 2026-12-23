@@ -1,0 +1,104 @@
+<a class="s-skip" href="#main" (click)="skip($event)">Skip to the main content</a>
+<div class="s-progress" aria-hidden="true"></div>
+
+<div class="s-bg" aria-hidden="true">
+  <i class="orb o1" sParallax="0.05"></i>
+  <i class="orb o2" sParallax="-0.04"></i>
+  <i class="orb o3" sParallax="0.07"></i>
+  <i class="grain"></i>
+</div>
+<div class="s-cursor" [class.on]="glowOn()" #cursorEl aria-hidden="true"></div>
+
+<header class="s-head" [class.scrolled]="scrolled()" [class.open]="menuOpen()">
+  <div class="s-bar">
+    <a class="s-brand" routerLink="/" aria-label="SocialSphere AI home">
+      <img src="logo-mark.png" alt="" width="40" height="40" />
+      <span class="s-word">Social<b>Sphere</b></span>
+      <span class="s-ai">AI</span>
+    </a>
+
+    <nav class="s-nav" aria-label="Main" #navEl (pointerleave)="rest()">
+      <span class="s-pill" #pillEl aria-hidden="true"></span>
+      @for (n of nav; track n.path) {
+        <a [routerLink]="n.path" routerLinkActive="on" (pointerenter)="hover($event)" (focus)="hover($event)">{{ n.label }}</a>
+      }
+    </nav>
+
+    <div class="s-actions">
+      @if (signedIn()) {
+        <a class="s-btn s-btn-primary" routerLink="/dashboard" sRipple>Open your dashboard</a>
+      } @else {
+        <a class="s-link" routerLink="/login">Sign in</a>
+        <a class="s-btn s-btn-primary" routerLink="/register" sRipple sMagnetic>Start free</a>
+      }
+      <button class="s-burger" type="button" [attr.aria-expanded]="menuOpen()" aria-controls="s-menu" (click)="toggle()">
+        <span class="s-sr">{{ menuOpen() ? 'Close the menu' : 'Open the menu' }}</span>
+        <i></i><i></i>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="s-menu" id="s-menu" [class.open]="menuOpen()" [attr.inert]="menuOpen() ? null : ''">
+  <nav aria-label="Main, small screens">
+    @for (n of nav; track n.path; let i = $index) {
+      <a [routerLink]="n.path" [style.--i]="i" (click)="toggle()">{{ n.label }}</a>
+    }
+  </nav>
+  <div class="s-menu-cta">
+    @if (signedIn()) {
+      <a class="s-btn s-btn-primary s-btn-lg" routerLink="/dashboard" (click)="toggle()">Open your dashboard</a>
+    } @else {
+      <a class="s-btn s-btn-primary s-btn-lg" routerLink="/register" (click)="toggle()">Start free</a>
+      <a class="s-btn s-btn-lg" routerLink="/login" (click)="toggle()">Sign in</a>
+    }
+  </div>
+</div>
+
+<main class="s-main" id="main" tabindex="-1">
+  <router-outlet />
+</main>
+
+<footer class="s-foot">
+  <div class="s-wide s-foot-grid">
+    <div class="s-foot-brand">
+      <a class="s-brand" routerLink="/" aria-label="SocialSphere AI home">
+        <img src="logo-mark.png" alt="" width="40" height="40" />
+        <span class="s-word">Social<b>Sphere</b></span>
+        <span class="s-ai">AI</span>
+      </a>
+      <p>Write, preview and schedule your Facebook and Instagram posts from one calm place.</p>
+      @if (!signedIn()) { <a class="s-btn s-btn-primary" routerLink="/register" sRipple>Start free</a> }
+    </div>
+    <nav aria-label="Product">
+      <h2>Product</h2>
+      @for (n of nav; track n.path) { <a [routerLink]="n.path">{{ n.label }}</a> }
+    </nav>
+    <nav aria-label="Account">
+      <h2>Account</h2>
+      @if (signedIn()) {
+        <a routerLink="/dashboard">Open your dashboard</a>
+      } @else {
+        <a routerLink="/login">Sign in</a>
+        <a routerLink="/register">Create an account</a>
+      }
+    </nav>
+    <nav aria-label="Legal">
+      <h2>Legal</h2>
+      <a routerLink="/privacy">Privacy policy</a>
+    </nav>
+  </div>
+  <div class="s-giant" sGlow aria-hidden="true">SocialSphere</div>
+  <div class="s-wide s-foot-base">
+    <p>© {{ year }} {{ appName }}</p>
+    <p>Facebook and Instagram are trademarks of Meta Platforms, Inc. {{ appName }} is an independent product and is not endorsed by Meta.</p>
+  </div>
+</footer>
+
+<div class="s-sticky" [class.show]="sticky() && !menuOpen()">
+  @if (signedIn()) {
+    <a class="s-btn s-btn-primary s-btn-lg" routerLink="/dashboard">Open your dashboard</a>
+  } @else {
+    <a class="s-btn s-btn-primary s-btn-lg" routerLink="/register" sRipple>Start free</a>
+  }
+</div>

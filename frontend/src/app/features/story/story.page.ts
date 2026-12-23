@@ -34,7 +34,7 @@ interface ChatMessage {
   failed?: boolean;
 }
 
-const SOURCE_LABELS: Record<ContentSource, string | null> = { Manual: null, OpenAI: 'Written with OpenAI', DemoFallback: 'Demo content', Seed: 'Sample story' };
+const SOURCE_LABELS: Record<ContentSource, string | null> = { Manual: null, OpenAI: 'Written by AI', DemoFallback: 'Sample content', Seed: 'Sample story' };
 
 /**
  * The Story maker: write a multi-slide vertical story with the AI, change it by chatting, and finish it by hand with

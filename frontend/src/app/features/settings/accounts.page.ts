@@ -1,25 +1,49 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, isDevMode, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AccountStateService } from '../../core/account-state.service';
 import { ApiService, errorMessage } from '../../core/api.service';
-import { FacebookPageChoice } from '../../core/models';
+import { FacebookPageChoice, SocialPlatform } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { AccountCardComponent } from './account-card.component';
 
-/** What the server puts after "?facebook=" when Facebook sends the browser back (see FacebookConnectController). */
-const RETURN_MESSAGES: Record<string, { text: string; kind: 'info' | 'warn' | 'error' }> = {
-  denied: { text: 'The Facebook login was cancelled. Nothing was changed.', kind: 'info' },
-  expired: { text: 'That Facebook login link expired or was already used. Click Connect with Facebook again.', kind: 'warn' },
-  nopages: {
-    text: 'Facebook didn’t share any Page with SocialSphere. Click Connect with Facebook again and tick your Page when Facebook asks.',
-    kind: 'warn',
-  },
-  unreachable: { text: 'Couldn’t reach Facebook to finish the login. Try again in a moment.', kind: 'error' },
-  failed: {
-    text: 'Couldn’t finish the Facebook login. Check that this app’s return address is listed in your Meta app (see the README), then try again.',
-    kind: 'error',
-  },
-};
+type Tone = 'info' | 'warn' | 'error';
+
+/**
+ * What the server puts after "?facebook=" or "?instagram=" when Facebook sends the browser back (see
+ * FacebookConnectController). Instagram uses the same Facebook login, so the words differ only where the platform matters.
+ */
+function returnMessage(platform: SocialPlatform, result: string): { text: string; kind: Tone } | null {
+  const ig = platform === 'Instagram';
+  switch (result) {
+    case 'denied':
+      return { text: `You cancelled the ${platform} connection, so nothing was changed.`, kind: 'info' };
+    case 'expired':
+      return { text: 'That connection attempt timed out. Click Connect to start again.', kind: 'warn' };
+    case 'nopages':
+      return {
+        text: ig
+          ? 'We didn’t get access to a Facebook Page. Click Connect with Instagram again and choose the Page your Instagram account is linked to.'
+          : 'We didn’t get access to a Facebook Page. Click Connect with Facebook again and choose your Page when Facebook asks.',
+        kind: 'warn',
+      };
+    case 'noinstagram':
+      return {
+        text: 'We couldn’t find an Instagram account linked to the Page you chose. Make sure it is a business or creator account, that it is linked to your Facebook Page in the Page’s settings, and that you manage that Page. Then click Connect with Instagram again.',
+        kind: 'warn',
+      };
+    case 'nopermission':
+      return {
+        text: `Some permissions were left out, so SocialSphere can’t post to ${platform} yet. Click Connect with ${platform} again and keep every permission switched on.`,
+        kind: 'warn',
+      };
+    case 'unreachable':
+      return { text: 'We couldn’t reach Facebook to finish connecting. Please try again in a moment.', kind: 'error' };
+    case 'failed':
+      return { text: 'We couldn’t finish connecting to Facebook. Please try again in a few minutes.', kind: 'error' };
+    default:
+      return null;
+  }
+}
 
 @Component({
   selector: 'app-accounts-page',
@@ -28,8 +52,8 @@ const RETURN_MESSAGES: Record<string, { text: string; kind: 'info' | 'warn' | 'e
     <div class="page">
       <div class="page-head">
         <p class="muted">
-          Connect your business's Instagram and Facebook accounts. Credentials are stored and used only by the
-          SocialSphere backend. The browser never receives them back.
+          Connect your business’s Instagram and Facebook accounts so SocialSphere can post for you. We never see your
+          Facebook or Instagram password, and you can disconnect at any time.
         </p>
       </div>
 
@@ -38,20 +62,31 @@ const RETURN_MESSAGES: Record<string, { text: string; kind: 'info' | 'warn' | 'e
       }
 
       @if (choosing(); as c) {
-        <section class="card choose" role="group" aria-label="Choose a Facebook Page">
-          <h2>Choose the Facebook Page to connect</h2>
-          <p class="muted small">Facebook shared these Pages with SocialSphere. Posts will go to the one you pick.</p>
-          <div class="options" role="radiogroup" aria-label="Facebook Pages">
+        <section class="card choose" role="group" [attr.aria-label]="c.platform === 'Instagram' ? 'Choose an Instagram account' : 'Choose a Facebook Page'">
+          @if (c.platform === 'Instagram') {
+            <h2>Choose the Instagram account to connect</h2>
+            <p class="muted small">
+              Each of these Facebook Pages has an Instagram professional account linked to it. Posts will go to the Instagram account you pick.
+            </p>
+          } @else {
+            <h2>Choose the Facebook Page to connect</h2>
+            <p class="muted small">Facebook shared these Pages with SocialSphere. Posts will go to the one you pick.</p>
+          }
+          <div class="options" role="radiogroup" [attr.aria-label]="c.platform === 'Instagram' ? 'Instagram accounts' : 'Facebook Pages'">
             @for (p of c.pages; track p.id) {
               <label class="option">
                 <input type="radio" name="facebook-page" [value]="p.id" [checked]="picked() === p.id" (change)="picked.set(p.id)" />
-                <span><strong>{{ p.name }}</strong> <span class="muted small mono">{{ p.id }}</span></span>
+                @if (c.platform === 'Instagram' && p.instagramUsername) {
+                  <span><strong>{{ '@' + p.instagramUsername }}</strong> <span class="muted small">via the Page {{ p.name }}</span></span>
+                } @else {
+                  <span><strong>{{ p.name }}</strong> <span class="muted small mono">{{ p.id }}</span></span>
+                }
               </label>
             }
           </div>
           <div class="row">
             <button class="primary" (click)="connectPicked()" [disabled]="!picked() || connecting()">
-              {{ connecting() ? 'Connecting…' : 'Connect this Page' }}
+              {{ connecting() ? 'Connecting…' : c.platform === 'Instagram' ? 'Connect this account' : 'Connect this Page' }}
             </button>
             <button (click)="cancelChoose()" [disabled]="connecting()">Cancel</button>
           </div>
@@ -64,15 +99,15 @@ const RETURN_MESSAGES: Record<string, { text: string; kind: 'info' | 'warn' | 'e
         }
       </div>
 
-      @if (state.system(); as s) {
+      @if (admin && state.system(); as s) {
         <section class="card system">
-          <h2>Backend publishing settings</h2>
+          <h2>For administrators: publishing settings</h2>
           <div class="row">
             <span class="muted">Live publishing switch</span>
             @if (s.livePublishingEnabled) {
               <span class="badge ok">On</span>
             } @else {
-              <span class="badge warn">Off: every publish is simulated</span>
+              <span class="badge warn">Off: every publish is practice only</span>
             }
           </div>
           <div class="row"><span class="muted">Graph API version</span><span class="mono">{{ s.graphApiVersion }}</span></div>
@@ -92,10 +127,19 @@ const RETURN_MESSAGES: Record<string, { text: string; kind: 'info' | 'warn' | 'e
               <span class="badge">Not set (optional)</span>
             }
           </div>
+          <div class="row">
+            <span class="muted">Public picture address (Instagram posts)</span>
+            @if (s.publicMediaConfigured) {
+              <span class="badge ok">Set</span>
+            } @else {
+              <span class="badge warn">Not set: live Instagram posts can’t be sent</span>
+            }
+          </div>
           <p class="muted small">
             These are set on the server (appsettings / user-secrets), not here. See the README for
             <span class="mono">Meta:LivePublishingEnabled</span>, <span class="mono">Meta:AppId</span>,
-            <span class="mono">Meta:AppSecret</span> and <span class="mono">Publishing:BackgroundEnabled</span>.
+            <span class="mono">Meta:AppSecret</span>, <span class="mono">Meta:PublicBaseUrl</span> and
+            <span class="mono">Publishing:BackgroundEnabled</span>.
           </p>
         </section>
       }
@@ -114,14 +158,16 @@ const RETURN_MESSAGES: Record<string, { text: string; kind: 'info' | 'warn' | 'e
   `,
 })
 export class AccountsPage implements OnInit {
+  /** The administrator panel is for whoever runs the service, so it only appears in development builds. */
+  protected readonly admin = isDevMode();
   protected readonly state = inject(AccountStateService);
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
-  /** The Pages Facebook offered after "Connect with Facebook", while the person picks one (several Pages only). */
-  protected readonly choosing = signal<{ session: string; pages: FacebookPageChoice[] } | null>(null);
+  /** What Facebook offered after "Connect with Facebook / Instagram", while the person picks one (several only). */
+  protected readonly choosing = signal<{ platform: SocialPlatform; session: string; pages: FacebookPageChoice[] } | null>(null);
   protected readonly picked = signal<string | null>(null);
   protected readonly connecting = signal(false);
 
@@ -131,30 +177,37 @@ export class AccountsPage implements OnInit {
   }
 
   /**
-   * Facebook sends the browser back here as /settings/accounts?facebook=<result>[&session=<id>]. The address holds only a
-   * short result word and a random session ID, never a token. Act on it once, then take it out of the address bar.
+   * Facebook sends the browser back here as /settings/accounts?facebook=<result> or ?instagram=<result>, with
+   * &session=<id> when there is something to choose. The address holds only a short result word and a random session ID,
+   * never a token. Act on it once, then take it out of the address bar.
    */
   private finishFacebookLogin(): void {
-    const result = this.route.snapshot.queryParamMap.get('facebook');
-    if (!result) return;
-    const session = this.route.snapshot.queryParamMap.get('session');
-    void this.router.navigate([], { queryParams: { facebook: null, session: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    const params = this.route.snapshot.queryParamMap;
+    const platform: SocialPlatform | null = params.get('instagram') ? 'Instagram' : params.get('facebook') ? 'Facebook' : null;
+    if (!platform) return;
+    const result = params.get(platform.toLowerCase()) ?? '';
+    const session = params.get('session');
+    void this.router.navigate([], {
+      queryParams: { facebook: null, instagram: null, session: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
 
     if (result === 'choose' && session) {
       this.api.facebookLoginPages(session).subscribe({
         next: ({ pages }) => {
           if (pages.length === 1) this.connect(session, pages[0]);
           else if (pages.length > 1) {
-            this.choosing.set({ session, pages });
+            this.choosing.set({ platform, session, pages });
             this.picked.set(pages[0].id);
-          } else this.toast.show(RETURN_MESSAGES['nopages'].text, 'warn');
+          } else this.toast.show(returnMessage(platform, 'nopages')!.text, 'warn');
         },
         error: (e) => this.toast.show(errorMessage(e), 'error'),
       });
       return;
     }
 
-    const m = RETURN_MESSAGES[result];
+    const m = returnMessage(platform, result);
     if (m) this.toast.show(m.text, m.kind);
   }
 
@@ -169,6 +222,7 @@ export class AccountsPage implements OnInit {
     this.picked.set(null);
   }
 
+  /** The server saves whichever platform the login was started for, so only the session and Page are sent. */
   private connect(session: string, page: FacebookPageChoice): void {
     this.connecting.set(true);
     this.api.selectFacebookPage(session, page.id).subscribe({
@@ -179,7 +233,7 @@ export class AccountsPage implements OnInit {
         if (status.verification === 'Verified') {
           this.toast.show(`Connected to ${status.remoteName ?? status.displayName}.`, 'success');
         } else {
-          this.toast.show(`Saved ${status.displayName}, but Meta couldn't confirm it yet. See the notes on the card.`, 'warn');
+          this.toast.show(`Connected ${status.displayName}, but we couldn’t confirm it yet. See the notes on the card.`, 'warn');
         }
       },
       error: (e) => {

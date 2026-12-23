@@ -162,6 +162,8 @@ builder.Services.AddScoped<StoryAiService>();
 builder.Services.Configure<MediaOptions>(builder.Configuration.GetSection(MediaOptions.Section));
 builder.Services.AddSingleton<MediaStore>();
 builder.Services.AddSingleton<MediaTicketService>();
+// The short-lived public picture links Instagram downloads from (needs Meta__PublicBaseUrl).
+builder.Services.AddSingleton<PublicImageLinks>();
 builder.Services.AddScoped<MediaUsage>();
 
 // CORS: only the local Angular dev server. (Normally unused, because the dev proxy makes requests same-origin.)

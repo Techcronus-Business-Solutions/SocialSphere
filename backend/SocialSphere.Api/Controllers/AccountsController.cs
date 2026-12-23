@@ -36,9 +36,9 @@ public sealed class AccountsController(
         // A token is optional here: the user can save account details first and add a token later.
         await store.SaveAsync(platform, req, ct);
 
-        // A new Facebook token is turned into a long-lived Page token and checked straight away, so the card shows the truth.
-        if (platform == SocialPlatform.Facebook && !string.IsNullOrWhiteSpace(req.AccessToken))
-            await keeper.KeepLiveAsync(ct);
+        // A new token is turned into a long-lived Page token and checked straight away, so the card shows the truth.
+        if (!string.IsNullOrWhiteSpace(req.AccessToken))
+            await keeper.KeepLiveAsync(platform, ct);
 
         return await status.GetStatusAsync(platform, ct);
     }
@@ -46,10 +46,9 @@ public sealed class AccountsController(
     [HttpPost("{platform}/verify")]
     public async Task<ActionResult<AccountStatusDto>> Verify(SocialPlatform platform, CancellationToken ct)
     {
-        // For Facebook this also renews a token that is running out (or replaces one that stopped working, if a renewal
-        // token is kept) and checks the account again. If Meta can't be reached it falls through to the plain check below.
-        if (platform == SocialPlatform.Facebook &&
-            (await keeper.KeepLiveAsync(ct)).Outcome is KeepOutcome.Ok or KeepOutcome.Renewed or KeepOutcome.Expired)
+        // This also renews a token that is running out (or replaces one that stopped working, if a renewal token is kept)
+        // and checks the account again. If Meta can't be reached it falls through to the plain check below.
+        if ((await keeper.KeepLiveAsync(platform, ct)).Outcome is KeepOutcome.Ok or KeepOutcome.Renewed or KeepOutcome.Expired)
             return await status.GetStatusAsync(platform, ct);
 
         var acc = await store.GetAsync(platform, ct);
@@ -62,7 +61,7 @@ public sealed class AccountsController(
             {
                 State = VerificationState.Failed,
                 CheckedAt = DateTimeOffset.UtcNow,
-                Error = "No usable access token is saved for this account."
+                Error = "Your connection needs to be set up again. Click Reconnect."
             }, ct);
             return await status.GetStatusAsync(platform, ct);
         }
@@ -81,7 +80,7 @@ public sealed class AccountsController(
     public async Task<ActionResult<PublishResultDto>> TestPost(SocialPlatform platform, CancellationToken ct)
     {
         if (platform != SocialPlatform.Facebook)
-            return Problem(title: "Test posts are only available for Facebook. Instagram posts need a picture at a public web address.", statusCode: 400);
+            return Problem(title: "Test posts are only available for Facebook. To check Instagram, publish a real post with a picture.", statusCode: 400);
         if (await store.GetAsync(platform, ct) is null) return NotFound(Problem404(platform));
 
         var wait = testPosts.TryUse(current.Id);
@@ -100,5 +99,5 @@ public sealed class AccountsController(
     }
 
     private static ProblemDetails Problem404(SocialPlatform p) =>
-        new() { Title = $"No {p} account is configured.", Status = 404 };
+        new() { Title = $"{p} isn't connected yet. Click Connect with {p} first.", Status = 404 };
 }

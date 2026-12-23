@@ -27,7 +27,7 @@
 
     @if (readOnly()) {
       <div class="alert info" role="status">
-        <span>This post was {{ post()?.status === 'Published' ? 'published' : 'published (simulated, nothing was posted)' }}, so it can’t be edited. Duplicate it to start a new draft from the same text.</span>
+        <span>This post was {{ post()?.status === 'Published' ? 'published' : 'run as a practice publish (nothing was posted)' }}, so it can’t be edited. Duplicate it to start a new draft from the same text.</span>
       </div>
     }
 
@@ -165,7 +165,7 @@
             @if (videoUploading()) { <div class="row small" role="status"><mat-spinner diameter="16" /><span class="muted">Uploading the video…</span></div> }
             @for (w of videoWarnings(); track w) { <div class="alert warn small" role="status">{{ w }}</div> }
             @if (videoName()) {
-              <p class="small muted">SocialSphere plans and previews video posts. Publishing a video to a real account isn’t part of this version, so publishing stays simulated.</p>
+              <p class="small muted">SocialSphere plans and previews video posts. Videos can’t be posted to Facebook or Instagram yet, so publishing stays in practice mode.</p>
             }
           </div>
 
@@ -245,7 +245,7 @@
               <h2 id="pub-title">Publish</h2>
               <span class="spacer"></span>
               @if (p.status === 'Published') { <span class="badge ok">Published</span> }
-              @else if (p.status === 'PublishedSimulated') { <span class="badge demo">Published (simulated)</span> }
+              @else if (p.status === 'PublishedSimulated') { <span class="badge demo">Practice publish</span> }
             </div>
             @if (readOnly() && !justPublished()) {
               <p class="muted small">This post is already published.</p>
@@ -304,7 +304,7 @@
           <div class="row">
             <h2>{{ platform() }} preview</h2>
             <span class="spacer"></span>
-            @if (isDemoContent()) { <span class="badge demo">Demo content</span> }
+            @if (isDemoContent()) { <span class="badge demo">Sample content</span> }
           </div>
 
           @if (text().trim()) {

@@ -1,0 +1,154 @@
+<section class="demo" aria-labelledby="demo-title">
+  <div class="top">
+    <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+    <h2 class="ttl" id="demo-title">Try it right here</h2>
+    <span class="tag">Example</span>
+  </div>
+
+  <form class="in" (submit)="submit($event)">
+    <label for="demo-idea">What are you posting about?</label>
+    <div class="ibox">
+      <textarea
+        id="demo-idea"
+        rows="2"
+        maxlength="200"
+        spellcheck="true"
+        placeholder="Describe it in a sentence"
+        [value]="idea()"
+        (input)="onIdea($event)"
+        (focus)="selectAll($event)"
+        (keydown)="enter($event)"
+      ></textarea>
+      <button class="s-btn s-btn-primary go" type="submit" [disabled]="busy()" sRipple>
+        <span class="material-symbols-outlined s-i" aria-hidden="true">{{ busy() ? 'progress_activity' : 'auto_awesome' }}</span>
+        {{ busy() ? 'Writing' : 'Write my post' }}
+      </button>
+    </div>
+    <div class="chips" role="group" aria-label="Or start from an example">
+      @for (e of examples; track e.label) {
+        <button class="s-chip" type="button" [class.on]="idea() === e.idea" (click)="pick(e)">
+          <span class="material-symbols-outlined s-i" aria-hidden="true">{{ e.icon }}</span>{{ e.label }}
+        </button>
+      }
+    </div>
+  </form>
+
+  <div class="stage">
+    <div class="switch" role="group" aria-label="Preview for">
+      <button type="button" [class.on]="platform() === 'instagram'" [attr.aria-pressed]="platform() === 'instagram'" (click)="setPlatform('instagram')">Instagram</button>
+      <button type="button" [class.on]="platform() === 'facebook'" [attr.aria-pressed]="platform() === 'facebook'" (click)="setPlatform('facebook')">Facebook</button>
+      <i class="slider" [class.fb]="platform() === 'facebook'" aria-hidden="true"></i>
+    </div>
+
+    @if (platform() === 'instagram') {
+      <article class="post ig" [class.empty]="!hasDraft()">
+        <header>
+          <span class="av" aria-hidden="true">{{ initial() }}</span>
+          <span class="who">
+            <input class="biz" type="text" maxlength="40" aria-label="Your business name" [value]="business()" (input)="onBusiness($event)" (focus)="selectAll($event)" />
+            <small>Sample draft</small>
+          </span>
+          <span class="material-symbols-outlined s-i dots" aria-hidden="true">more_horiz</span>
+        </header>
+        <div class="art" [attr.data-kind]="kind()" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
+        <div class="acts">
+          <button class="like" type="button" [class.on]="liked()" [attr.aria-pressed]="liked()" aria-label="Like" (click)="like()">
+            <span class="material-symbols-outlined s-i" aria-hidden="true">favorite</span>
+          </button>
+          <span class="material-symbols-outlined s-i" aria-hidden="true">chat_bubble</span>
+          <span class="material-symbols-outlined s-i" aria-hidden="true">send</span>
+          <span class="material-symbols-outlined s-i end" aria-hidden="true">bookmark</span>
+        </div>
+        <div class="txt" aria-hidden="true">
+          <div class="ghost">
+            @for (s of segs(); track $index) {
+              <p [class]="s.cls">{{ s.text }}</p>
+            }
+          </div>
+          <div class="live">
+            @if (hasDraft()) {
+              @for (s of shown(); track $index) {
+                <p [class]="s.cls">{{ s.text }}@if ($index === caretAt()) {<i class="caret"></i>}</p>
+              }
+            } @else {
+              <div class="skel" [class.work]="phase() === 'writing'"><i></i><i></i><i></i></div>
+            }
+          </div>
+        </div>
+        <footer>
+          @if (hasDraft()) {
+            <span>{{ count() }} of {{ limit() }} characters</span>
+          } @else {
+            <span>{{ phase() === 'writing' ? 'Writing your draft' : 'Your draft will appear here' }}</span>
+          }
+        </footer>
+      </article>
+    } @else {
+      <article class="post fb" [class.empty]="!hasDraft()">
+        <header>
+          <span class="av" aria-hidden="true">{{ initial() }}</span>
+          <span class="who">
+            <input class="biz" type="text" maxlength="40" aria-label="Your business name" [value]="business()" (input)="onBusiness($event)" (focus)="selectAll($event)" />
+            <small>Just now <span class="material-symbols-outlined s-i" aria-hidden="true">public</span></small>
+          </span>
+          <span class="material-symbols-outlined s-i dots" aria-hidden="true">more_horiz</span>
+        </header>
+        <div class="txt" aria-hidden="true">
+          <div class="ghost">
+            @for (s of segs(); track $index) {
+              <p [class]="s.cls">{{ s.text }}</p>
+            }
+          </div>
+          <div class="live">
+            @if (hasDraft()) {
+              @for (s of shown(); track $index) {
+                <p [class]="s.cls">{{ s.text }}@if ($index === caretAt()) {<i class="caret"></i>}</p>
+              }
+            } @else {
+              <div class="skel" [class.work]="phase() === 'writing'"><i></i><i></i><i></i></div>
+            }
+          </div>
+        </div>
+        <div class="art" [attr.data-kind]="kind()" aria-hidden="true"><i class="a1"></i><i class="a2"></i><i class="a3"></i></div>
+        <div class="acts fbacts">
+          <button class="like" type="button" [class.on]="liked()" [attr.aria-pressed]="liked()" (click)="like()">
+            <span class="material-symbols-outlined s-i" aria-hidden="true">thumb_up</span>Like
+          </button>
+          <span><span class="material-symbols-outlined s-i" aria-hidden="true">chat_bubble</span>Comment</span>
+          <span><span class="material-symbols-outlined s-i" aria-hidden="true">share</span>Share</span>
+        </div>
+        <footer>
+          @if (hasDraft()) {
+            <span>{{ count() }} characters</span>
+          } @else {
+            <span>{{ phase() === 'writing' ? 'Writing your draft' : 'Your draft will appear here' }}</span>
+          }
+        </footer>
+      </article>
+    }
+  </div>
+
+  <div class="plan" [class.on]="hasDraft()">
+    <div class="week" aria-hidden="true">
+      @for (d of days; track d) {
+        <span class="day" [class.target]="d === 'Tue'">
+          <b>{{ d }}</b>
+          @if (d === 'Tue' && phase() === 'scheduled') {
+            <em class="chip" [class.in]="dropped()">9:00 {{ initial() }}</em>
+            <i class="burst" [class.go]="dropped()"></i>
+          }
+        </span>
+      }
+    </div>
+    @if (phase() === 'scheduled') {
+      <button class="s-btn s-btn-primary s-btn-lg act" type="button" #cta (click)="signup()" sRipple>Create my free account</button>
+    } @else {
+      <button class="s-btn s-btn-primary s-btn-lg act" type="button" [disabled]="phase() !== 'ready'" (click)="schedule()" sRipple>
+        <span class="material-symbols-outlined s-i" aria-hidden="true">event_available</span>Schedule for Tuesday, 9:00 am
+      </button>
+    }
+  </div>
+
+  <p class="s-sr" role="status" aria-live="polite">{{ announce() }}</p>
+</section>
+<p class="note">This is an example. In the app, the AI writes up to four ideas from your own brief, and you choose what goes out.</p>

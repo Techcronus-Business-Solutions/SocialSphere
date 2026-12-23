@@ -137,17 +137,17 @@
           @if (isPast(p)) {
             <div class="alert warn small" role="status">
               @if (system()?.scheduledPublishingEnabled) {
-                This post's time has passed and it hasn't been published yet. The scheduler sends posts within about {{ system()!.schedulePollSeconds }} seconds of their time, so it is either retrying after an error or was missed while the server was off. Check Publish history, or publish it now.
+                This post’s time has passed and it hasn’t been published. Check the Publish log to see what happened, or publish it now.
               } @else {
-                This post's time has passed. Scheduled publishing is turned off on this server, so nothing will send it. Publish it now or move it to a new time.
+                This post’s time has passed and it won’t be sent automatically. Publish it now or move it to a new time.
               }
             </div>
           }
           @if (isDone(p) && p.status === 'PublishedSimulated') {
-            <p class="small muted">Published in simulation mode. Nothing was posted to {{ p.platform }}.</p>
+            <p class="small muted">Practice publish. Nothing was posted to {{ p.platform }}.</p>
           }
           @if (isDone(p) && p.status === 'Published') {
-            <p class="small muted">Published live to {{ p.platform }}. The link is in Publish history.</p>
+            <p class="small muted">Published live to {{ p.platform }}. The link is in the Publish log.</p>
           }
 
           <div class="row">

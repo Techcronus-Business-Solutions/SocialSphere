@@ -20,7 +20,7 @@ public sealed class OpenAiClient(HttpClient http, IOptions<OpenAiOptions> option
     public async Task<OpenAiOutcome> CompleteJsonAsync(string system, string user, CancellationToken ct, int maxTokens = 2200)
     {
         var o = options.Value;
-        if (!o.HasApiKey) return new OpenAiOutcome(null, "OpenAI is not configured.");
+        if (!o.HasApiKey) return new OpenAiOutcome(null, "AI writing isn't switched on yet.");
 
         var payload = new
         {
@@ -45,12 +45,12 @@ public sealed class OpenAiClient(HttpClient http, IOptions<OpenAiOptions> option
             if (!response.IsSuccessStatusCode)
             {
                 log.LogWarning("OpenAI answered with HTTP {Status}.", (int)response.StatusCode);
-                return new OpenAiOutcome(null, Describe(response.StatusCode, body, o.Model));
+                return Unavailable(Describe(response.StatusCode, body, o.Model), response.StatusCode == HttpStatusCode.TooManyRequests && ErrorCode(body) != "insufficient_quota" ? Busy : null);
             }
 
             using var doc = JsonDocument.Parse(body);
             if (!doc.RootElement.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
-                return new OpenAiOutcome(null, "OpenAI sent an answer in an unexpected format.");
+                return Unavailable("OpenAI sent an answer in an unexpected format.", CouldntUse);
 
             var choice = choices[0];
             var message = choice.TryGetProperty("message", out var m) ? m : default;
@@ -58,33 +58,46 @@ public sealed class OpenAiClient(HttpClient http, IOptions<OpenAiOptions> option
             if (message.ValueKind == JsonValueKind.Object
                 && message.TryGetProperty("refusal", out var refusal) && refusal.ValueKind == JsonValueKind.String
                 && !string.IsNullOrWhiteSpace(refusal.GetString()))
-                return new OpenAiOutcome(null, "OpenAI declined to write this one.");
+                return Unavailable("OpenAI declined to write this one.", "The AI couldn't write this one.");
 
             if (choice.TryGetProperty("finish_reason", out var fr) && fr.ValueKind == JsonValueKind.String && fr.GetString() == "length")
-                return new OpenAiOutcome(null, "OpenAI's answer was cut off.");
+                return Unavailable("OpenAI's answer was cut off.", CouldntUse);
 
             var content = message.ValueKind == JsonValueKind.Object && message.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String
                 ? c.GetString()
                 : null;
 
             return string.IsNullOrWhiteSpace(content)
-                ? new OpenAiOutcome(null, "OpenAI sent an empty answer.")
+                ? Unavailable("OpenAI sent an empty answer.", CouldntUse)
                 : new OpenAiOutcome(content, null);
         }
         catch (TaskCanceledException) when (!ct.IsCancellationRequested)
         {
             log.LogWarning("OpenAI did not answer within {Seconds} seconds.", o.TimeoutSeconds);
-            return new OpenAiOutcome(null, "OpenAI took too long to answer.");
+            return Unavailable("OpenAI took too long to answer.", "The AI took too long to answer.");
         }
         catch (HttpRequestException ex)
         {
             log.LogWarning("OpenAI could not be reached: {Message} {Inner}", ex.Message, ex.InnerException?.Message);
-            return new OpenAiOutcome(null, "OpenAI could not be reached.");
+            return Unavailable("OpenAI could not be reached.", null);
         }
         catch (JsonException)
         {
-            return new OpenAiOutcome(null, "OpenAI sent an answer in an unexpected format.");
+            return Unavailable("OpenAI sent an answer in an unexpected format.", CouldntUse);
         }
+    }
+
+    private const string Busy = "AI writing is very busy right now.";
+    private const string CouldntUse = "The AI's answer couldn't be used.";
+
+    /// <summary>
+    /// A failure as the customer sees it: one plain sentence. The technical reason (a rejected key, a wrong model name,
+    /// a quota) goes to the server log, where whoever runs the service can act on it.
+    /// </summary>
+    private OpenAiOutcome Unavailable(string technical, string? friendly)
+    {
+        log.LogWarning("AI writing failed: {Reason}", technical);
+        return new OpenAiOutcome(null, friendly ?? "AI writing is unavailable right now.");
     }
 
     private static string Describe(HttpStatusCode status, string body, string model)

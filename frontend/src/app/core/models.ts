@@ -29,10 +29,12 @@ export interface FacebookLoginStart {
   url: string;
 }
 
-/** A Page Facebook offered for a login: name and ID only, never a token. */
+/** A Page Facebook offered for a login: name and ID only, never a token. For Instagram it is the Page's linked Instagram account. */
 export interface FacebookPageChoice {
   id: string;
   name: string;
+  /** Instagram logins only: the @username (without the @) of the Instagram account linked to this Page. */
+  instagramUsername?: string;
 }
 
 export interface FacebookPages {
@@ -251,6 +253,8 @@ export interface SystemStatus {
   /** True when the server sends scheduled posts when their time comes. */
   scheduledPublishingEnabled: boolean;
   schedulePollSeconds: number;
+  /** True when Meta__PublicBaseUrl is a usable https address, so Instagram can download a post's picture. */
+  publicMediaConfigured: boolean;
 }
 
 /** What "Publish now" returns: the post as it is now, and what happened to it. */

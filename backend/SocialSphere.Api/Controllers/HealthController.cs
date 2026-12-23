@@ -12,7 +12,7 @@ public sealed record HealthDto(string Api, DatabaseHealthDto Database, string En
 [AllowAnonymous]
 [ApiController]
 [Route("api/health")]
-public sealed class HealthController(AppDbContext db, IConfiguration config, IWebHostEnvironment env) : ControllerBase
+public sealed class HealthController(AppDbContext db, IConfiguration config, IWebHostEnvironment env, ILogger<HealthController> logger) : ControllerBase
 {
     [HttpGet]
     public async Task<HealthDto> Get(CancellationToken ct)
@@ -22,7 +22,8 @@ public sealed class HealthController(AppDbContext db, IConfiguration config, IWe
 
         if (!configured)
         {
-            database = new(false, false, "PostgreSQL", null, "No connection string. Set ConnectionStrings__Default in .env.");
+            logger.LogWarning("The database isn't configured: ConnectionStrings__Default is empty. Set it in .env.");
+            database = new(false, false, "PostgreSQL", null, "The service is still starting up.");
         }
         else
         {
@@ -35,8 +36,8 @@ public sealed class HealthController(AppDbContext db, IConfiguration config, IWe
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                database = new(true, false, "PostgreSQL", null,
-                    env.IsDevelopment() ? ex.GetBaseException().Message : "Database unavailable.");
+                logger.LogWarning("The database didn't answer: {Message}", ex.GetBaseException().Message);
+                database = new(true, false, "PostgreSQL", null, "The service is having trouble right now.");
             }
         }
 

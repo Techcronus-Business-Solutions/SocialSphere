@@ -1,0 +1,39 @@
+<section class="s-wide s-phero">
+  <h1 class="s-h1">Questions, answered</h1>
+  <p class="s-lead">The things people ask before they sign up. Search for a word, or pick a topic.</p>
+</section>
+
+<section class="s-wrap tools" aria-label="Find a question">
+  <div class="search">
+    <span class="material-symbols-outlined s-i" aria-hidden="true">search</span>
+    <label class="s-sr" for="faq-q">Search the questions</label>
+    <input id="faq-q" type="search" placeholder="Search, for example “password” or “card”" autocomplete="off" [value]="query()" (input)="onSearch($event)" />
+    @if (query()) {
+      <button type="button" class="x" aria-label="Clear the search" (click)="query.set('')"><span class="material-symbols-outlined s-i" aria-hidden="true">close</span></button>
+    }
+  </div>
+  <div class="chips" role="group" aria-label="Topic">
+    <button class="s-chip" type="button" [class.on]="group() === 'All'" [attr.aria-pressed]="group() === 'All'" (click)="group.set('All')">All</button>
+    @for (g of groups; track g) {
+      <button class="s-chip" type="button" [class.on]="group() === g" [attr.aria-pressed]="group() === g" (click)="group.set(g)">{{ g }}</button>
+    }
+  </div>
+</section>
+
+<section class="s-wrap list" aria-live="polite">
+  @if (shown().length) {
+    <p class="s-sr">{{ shown().length }} {{ shown().length === 1 ? 'question' : 'questions' }} shown</p>
+    <s-faq [items]="shown()" />
+  } @else {
+    <div class="none s-glass" sReveal="pop">
+      <span class="material-symbols-outlined s-i" aria-hidden="true">search_off</span>
+      <h2 class="s-h3">No answers match that</h2>
+      <p>Try a different word, or show every question again.</p>
+      <button class="s-btn" type="button" (click)="clear()" sRipple>Show all questions</button>
+    </div>
+  }
+</section>
+
+<section class="s-sec">
+  <s-cta-band title="Still not sure? Try it." text="The free plan lets you write, preview and schedule posts before you connect anything." />
+</section>

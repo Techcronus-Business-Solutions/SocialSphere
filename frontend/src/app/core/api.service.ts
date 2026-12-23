@@ -63,9 +63,9 @@ export class ApiService {
     return this.http.post<AccountStatus>(`${this.base}/accounts/${platform}/verify`, {});
   }
 
-  /** "Connect with Facebook" step 1: asks the server for the Facebook address to open (it holds the one-time state). */
-  startFacebookLogin(): Observable<FacebookLoginStart> {
-    return this.http.post<FacebookLoginStart>(`${this.base}/accounts/facebook/connect/start`, {});
+  /** "Connect with Facebook / Instagram" step 1: asks the server for the Facebook address to open (it holds the one-time state). */
+  startFacebookLogin(platform: SocialPlatform = 'Facebook'): Observable<FacebookLoginStart> {
+    return this.http.post<FacebookLoginStart>(`${this.base}/accounts/facebook/connect/start`, {}, { params: { platform } });
   }
 
   /** The Pages Facebook offered once the person approved (names and IDs only). */
@@ -298,15 +298,35 @@ export function isPlanLimit(err: unknown): boolean {
   return err instanceof HttpErrorResponse && err.status === 403 && err.error?.code === 'plan_limit';
 }
 
-/** Turns HttpErrorResponse / ProblemDetails into one readable line. */
+/** What to say for a failed request when the server gave no sentence of its own. No status codes, no jargon. */
+function friendlyForStatus(status: number): string {
+  if (status === 0) return 'We can’t reach SocialSphere right now. Check your internet connection and try again.';
+  if (status === 401) return 'Your session has ended. Please sign in again.';
+  if (status === 403) return 'Your account doesn’t have access to that.';
+  if (status === 404) return 'We couldn’t find that. It may have been removed.';
+  if (status === 413) return 'That file is too large to upload.';
+  if (status === 415) return 'That type of file isn’t supported.';
+  if (status === 429) return 'You’re doing that a little too fast. Wait a moment and try again.';
+  if (status >= 500) return 'Something went wrong on our side. Please try again in a moment.';
+  return 'Something went wrong. Please try again.';
+}
+
+/** The stock titles a web server uses when nobody wrote a message. They mean nothing to a customer, so they are replaced. */
+const STOCK_TITLES = new Set([
+  'bad request', 'unauthorized', 'forbidden', 'not found', 'method not allowed', 'not acceptable', 'conflict', 'gone',
+  'unsupported media type', 'unprocessable entity', 'too many requests', 'internal server error', 'not implemented',
+  'bad gateway', 'service unavailable', 'gateway timeout', 'request entity too large', 'payload too large',
+  'an error occurred while processing your request.', 'one or more validation errors occurred.',
+]);
+
+/** Turns HttpErrorResponse / ProblemDetails into one friendly sentence a customer can act on. */
 export function errorMessage(err: unknown): string {
   if (err instanceof HttpErrorResponse) {
-    if (err.status === 0) return 'Can’t reach the SocialSphere backend. Is the backend running?';
-    if (err.status === 401 && !err.error?.title) return 'Please sign in again.';
     const body = err.error;
     if (body?.errors) return Object.values(body.errors as Record<string, string[]>).flat().join(' ');
-    if (body?.title) return body.title;
-    return `Request failed (${err.status}).`;
+    const title = typeof body?.title === 'string' ? body.title.trim() : '';
+    if (err.status < 500 && err.status !== 0 && title && !STOCK_TITLES.has(title.toLowerCase())) return title;
+    return friendlyForStatus(err.status);
   }
-  return 'Something went wrong.';
+  return 'Something went wrong. Please try again.';
 }

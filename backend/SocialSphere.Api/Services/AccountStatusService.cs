@@ -27,7 +27,7 @@ public sealed class AccountStatusService(AccountStore store, IOptions<MetaOption
 
         if (acc is null)
         {
-            notices.Add($"No {platform} account is configured. Content is labeled as demo and publishing is simulated.");
+            notices.Add($"{platform} isn't connected yet. Posts you publish are practice only and nothing is posted.");
             return new AccountStatusDto(platform, false, null, null, false, null, VerificationState.NotVerified, null, null,
                 required, [], required, false, PublishMode.Demo, notices);
         }
@@ -38,19 +38,19 @@ public sealed class AccountStatusService(AccountStore store, IOptions<MetaOption
 
         if (!hasToken)
             notices.Add(string.IsNullOrEmpty(acc.ProtectedAccessToken)
-                ? "No access token saved yet. Add one to verify the account."
-                : "The saved access token can't be decrypted on this machine. Re-enter it.");
+                ? $"Your {platform} connection isn't finished. Click Connect with {platform} to finish it."
+                : $"Your {platform} connection needs to be set up again. Click Reconnect with {platform}.");
         else if (v.State == VerificationState.NotVerified)
-            notices.Add("Not verified yet. Run “Verify connection” to check the token with Meta.");
+            notices.Add("This connection hasn't been checked yet. Click Check connection.");
         else if (v.State == VerificationState.Failed)
-            notices.Add($"Verification failed: {v.Error}");
+            notices.Add(string.IsNullOrWhiteSpace(v.Error) ? $"We couldn't check your {platform} connection. Click Check connection to try again." : v.Error!);
 
         if (v.State == VerificationState.Verified)
         {
             if (!v.PermissionsConfirmed)
-                notices.Add("Meta didn't report this token's permissions, so they couldn't be confirmed. Publishing may still fail.");
+                notices.Add($"We couldn't confirm that SocialSphere has every permission it needs on {platform}, so posting may fail. Click Reconnect with {platform} and keep every permission switched on.");
             else if (missing.Count > 0)
-                notices.Add($"Missing permissions: {string.Join(", ", missing)}.");
+                notices.Add($"SocialSphere is missing some permissions on {platform}. Click Reconnect with {platform} and keep every permission switched on.");
         }
 
         // When Meta ends this connection's access. The server renews what it can, but Meta only extends the "data access"
@@ -59,19 +59,24 @@ public sealed class AccountStatusService(AccountStore store, IOptions<MetaOption
         {
             var left = ends - DateTimeOffset.UtcNow;
             if (left <= TimeSpan.Zero)
-                notices.Add($"Facebook's access for this connection ended on {ends:d MMM yyyy}. Click Reconnect with Facebook (or save a new user token).");
+                notices.Add($"Your {platform} connection ended on {ends:d MMM yyyy}. Click Reconnect with {platform} to keep posting.");
             else if (left < TimeSpan.FromDays(7))
-                notices.Add($"Facebook's access for this connection ends on {ends:d MMM yyyy}. Click Reconnect with Facebook before then (or save a new user token).");
+                notices.Add($"Your {platform} connection ends on {ends:d MMM yyyy}. Click Reconnect with {platform} before then to keep posting.");
         }
-        if (platform == SocialPlatform.Facebook && hasToken && options.Value.LivePublishingEnabled && !options.Value.HasAppCredentials)
-            notices.Add("Meta__AppId and Meta__AppSecret aren't set on the server, so this token can't be renewed automatically. Add them, restart the API, then click Reconnect with Facebook.");
+        if (hasToken && options.Value.LivePublishingEnabled && !options.Value.HasAppCredentials)
+            notices.Add($"Your {platform} connection can't renew itself right now, so you may need to reconnect from time to time.");
+
+        // Instagram downloads each picture itself, so it can only be given a picture at a public address.
+        if (platform == SocialPlatform.Instagram && hasToken && v.State == VerificationState.Verified && options.Value.LivePublishingEnabled &&
+            options.Value.EffectivePublicBaseUrl is null)
+            notices.Add("Live Instagram posting isn't available right now. Facebook posts are not affected.");
 
         if (!options.Value.LivePublishingEnabled)
-            notices.Add("Live publishing is turned off on the server (Meta:LivePublishingEnabled = false). Publishing is simulated.");
+            notices.Add("Live posting is paused right now, so posts are practice only.");
 
         // Posting to a real account is part of the paid plans. The Demo plan always publishes in simulation.
         if (!planAllowsLive)
-            notices.Add("Your Demo plan publishes in simulation only. Upgrade to Enterprise or Organization on the Plan & usage page to post to a real account.");
+            notices.Add("Your Demo plan is practice only. Upgrade to Enterprise or Organization on the Plan & usage page to post to your real accounts.");
 
         var canGoLive = hasToken && v.State == VerificationState.Verified && missing.Count == 0 && options.Value.LivePublishingEnabled && planAllowsLive;
         var mode = canGoLive ? PublishMode.Live : PublishMode.Simulated;

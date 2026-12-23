@@ -47,7 +47,7 @@ public sealed class PlansController(AppDbContext db, CurrentUser current, PlanSe
             return Problem(title: $"You're already on the {PlanCatalog.For(tier).Name} plan.", statusCode: StatusCodes.Status409Conflict);
         if (tier != PlanTier.Demo && !req.AcknowledgeSimulatedBilling)
             return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]>
-                { ["acknowledgeSimulatedBilling"] = ["Please confirm you understand that nothing is charged in this demo."] }));
+                { ["acknowledgeSimulatedBilling"] = ["Please confirm you understand that billing is in preview and nothing is charged yet."] }));
 
         user.Plan = tier;
         user.PlanChangedAtUtc = time.GetUtcNow().UtcDateTime;

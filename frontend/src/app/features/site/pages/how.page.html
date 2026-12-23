@@ -1,0 +1,44 @@
+<section class="s-wide s-phero">
+  <h1 class="s-h1">From a few words to a post that goes out on time</h1>
+  <p class="s-lead">Four steps, in the order you will do them. The first three work on every plan, before you connect anything.</p>
+</section>
+
+<section class="s-wide flow" sProgress aria-label="The four steps">
+  <div class="spine" aria-hidden="true"><b></b></div>
+  @for (s of steps; track s.title; let i = $index) {
+    <article class="stp" [style.--t]="i * 0.24 + 0.03">
+      <span class="dot" aria-hidden="true"><i></i><b>{{ i + 1 }}</b></span>
+      <div class="stxt" sReveal="rise">
+        <h2 class="s-h2 sh">{{ s.title }}</h2>
+        <p class="s-lead">{{ s.text }}</p>
+        <ul class="s-ticks">
+          @for (p of s.points; track p) {
+            <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>{{ p }}</span></li>
+          }
+        </ul>
+      </div>
+      <div class="spic" sParallax="0.03"><div sReveal="tilt"><s-shot [name]="s.shot" [tilt]="3" sizes="(min-width: 64rem) 55vw, 100vw" /></div></div>
+    </article>
+  }
+</section>
+
+<section class="s-sec s-wide" aria-labelledby="pub-t">
+  <div class="s-head-block">
+    <h2 class="s-h2" id="pub-t" sReveal>What happens when it’s time to post</h2>
+    <p class="s-lead" sReveal [delay]="80">You don’t have to be online. Scheduled posts are sent for you, and you can always see what happened.</p>
+  </div>
+  <ol class="chain">
+    @for (c of chain; track c.title; let i = $index) {
+      <li class="link s-glass" sSpotlight sReveal="rise" [delay]="i * 110">
+        <span class="material-symbols-outlined s-i ci" aria-hidden="true">{{ c.icon }}</span>
+        <h3 class="s-h3">{{ c.title }}</h3>
+        <p>{{ c.text }}</p>
+      </li>
+    }
+  </ol>
+  <p class="s-muted note">On the free Demo plan, publishing is practice only: the post is marked as published inside SocialSphere and nothing is sent to your accounts.</p>
+</section>
+
+<section class="s-sec-tight">
+  <s-cta-band title="See it for yourself." text="Make a free account and take a post through all four steps. It takes a few minutes." />
+</section>

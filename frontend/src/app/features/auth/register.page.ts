@@ -12,6 +12,7 @@ import { ApiService, errorMessage } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AuthOptions, Plan, PlanTier } from '../../core/models';
 import { PlanStateService, RIGHTS, Right, fmt, priceLabel } from '../../core/plan-state.service';
+import { SignupSeedService } from '../../core/signup-seed.service';
 import { ToastService } from '../../core/toast.service';
 import { zoneOptions } from '../../core/time-zones';
 
@@ -38,6 +39,7 @@ export class RegisterPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly toast = inject(ToastService);
+  private readonly seed = inject(SignupSeedService);
   protected readonly plans = inject(PlanStateService);
 
   protected readonly appName = environment.appName;
@@ -71,7 +73,7 @@ export class RegisterPage implements OnInit {
   protected readonly submitLabel = computed(() => {
     const p = this.selected();
     if (!p) return 'Create account';
-    return p.priceMonthlyUsd === 0 ? `Create my ${p.name} account` : `Start ${p.name} · $${p.priceMonthlyUsd}/month (simulated)`;
+    return p.priceMonthlyUsd === 0 ? `Create my ${p.name} account` : `Start ${p.name} · $${p.priceMonthlyUsd}/month (not charged yet)`;
   });
 
   constructor() {
@@ -90,6 +92,10 @@ export class RegisterPage implements OnInit {
 
   ngOnInit(): void {
     this.plans.load();
+    // The public site's "Start free" box hands over the email (and the business name tried in the demo) so it isn't typed twice.
+    const carried = this.seed.take();
+    if (carried.email) this.form.controls.email.setValue(carried.email);
+    if (carried.business) this.form.controls.organizationName.setValue(carried.business);
     this.api.authOptions().subscribe({ next: (o) => this.options.set(o), error: () => this.options.set(null) });
 
     // /register?plan=Enterprise opens with that plan chosen.

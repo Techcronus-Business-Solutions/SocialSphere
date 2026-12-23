@@ -13,9 +13,9 @@ import { HealthService } from '../../core/health.service';
 import { AuthOptions } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 
-type Busy = 'password' | 'demo' | null;
+type Busy = 'password' | null;
 
-/** Branded sign-in with a one-click demo account. */
+/** Branded sign-in. */
 @Component({
   selector: 'app-login-page',
   imports: [ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, MatProgressSpinnerModule],
@@ -48,7 +48,7 @@ export class LoginPage implements OnInit {
       case 'expired':
         return { tone: 'warn', text: 'Your session expired, so you’ve been signed out. Sign in again to carry on.' };
       case 'invalid':
-        return { tone: 'warn', text: 'Your sign-in is no longer valid (for example after a database reset). Please sign in again.' };
+        return { tone: 'warn', text: 'For your security, please sign in again.' };
       case 'signed-out':
         return { tone: 'info', text: 'You’ve been signed out.' };
       default:
@@ -61,7 +61,6 @@ export class LoginPage implements OnInit {
     this.api.authOptions().subscribe({
       next: (o) => {
         this.options.set(o);
-        if (o.demoEmail && !this.form.controls.email.value) this.form.controls.email.setValue(o.demoEmail);
       },
       error: () => this.options.set(null),
     });
@@ -76,15 +75,6 @@ export class LoginPage implements OnInit {
     const { email, password } = this.form.getRawValue();
     this.busy.set('password');
     this.auth.login(email.trim(), password).subscribe({
-      next: () => this.done(),
-      error: (e) => this.fail(e),
-    });
-  }
-
-  protected useDemo(): void {
-    this.error.set(null);
-    this.busy.set('demo');
-    this.auth.demoLogin().subscribe({
       next: () => this.done(),
       error: (e) => this.fail(e),
     });

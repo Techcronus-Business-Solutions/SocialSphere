@@ -49,7 +49,7 @@ public sealed class AuthController(
         {
             Response.Headers.RetryAfter = wait.ToString();
             return Problem(
-                title: $"Too many sign-in attempts. Try again in {Math.Max(1, (wait + 59) / 60)} minute(s).",
+                title: $"Too many sign-in attempts. Please wait {Math.Max(1, (wait + 59) / 60)} minute(s) and try again.",
                 statusCode: StatusCodes.Status429TooManyRequests);
         }
 
@@ -84,7 +84,7 @@ public sealed class AuthController(
     public async Task<ActionResult<LoginResponse>> Register(RegisterRequest req, CancellationToken ct)
     {
         if (!registration.Value.Enabled)
-            return Problem(title: "Sign-ups are turned off on this server.", statusCode: StatusCodes.Status403Forbidden);
+            return Problem(title: "New sign-ups are paused right now. If you already have an account, sign in.", statusCode: StatusCodes.Status403Forbidden);
 
         var tier = req.Plan!.Value;
         var name = req.DisplayName.Trim();
@@ -102,7 +102,7 @@ public sealed class AuthController(
         if (PasswordRules.Check(req.Password, email, name) is { } weak) errors["password"] = [weak];
         if (zone is null) errors["timeZone"] = ["Choose your time zone from the list."];
         if (tier != PlanTier.Demo && !req.AcknowledgeSimulatedBilling)
-            errors["acknowledgeSimulatedBilling"] = ["Please confirm you understand that nothing is charged in this demo."];
+            errors["acknowledgeSimulatedBilling"] = ["Please confirm you understand that billing is in preview and nothing is charged yet."];
         if (errors.Count > 0) return ValidationProblem(new ValidationProblemDetails(errors));
 
         // Only attempts that passed the checks above use up the allowance, so fixing typos is free.
@@ -112,7 +112,7 @@ public sealed class AuthController(
         {
             Response.Headers.RetryAfter = wait.ToString();
             return Problem(
-                title: $"Too many sign-up attempts from this network. Try again in {Math.Max(1, (wait + 59) / 60)} minute(s).",
+                title: $"Too many accounts have been created from this network recently. Please wait {Math.Max(1, (wait + 59) / 60)} minute(s) and try again.",
                 statusCode: StatusCodes.Status429TooManyRequests);
         }
 
@@ -167,12 +167,12 @@ public sealed class AuthController(
     public async Task<ActionResult<LoginResponse>> DemoLogin(CancellationToken ct)
     {
         if (!demo.Value.Enabled)
-            return Problem(title: "Demo sign-in is turned off.", statusCode: StatusCodes.Status404NotFound);
+            return Problem(title: "The demo account isn't available.", statusCode: StatusCodes.Status404NotFound);
 
         var user = await db.Users.FirstOrDefaultAsync(u => u.NormalizedEmail == Normalize(demo.Value.Email) && u.IsDemo, ct);
         if (user is null)
             return Problem(
-                title: "The demo account hasn't been created yet. Check the API log; the database may not be ready.",
+                title: "The demo account isn't ready yet. Please try again in a moment.",
                 statusCode: StatusCodes.Status503ServiceUnavailable);
 
         await tokenKeepAlive.CheckOnSignInAsync(user.Id, ct);

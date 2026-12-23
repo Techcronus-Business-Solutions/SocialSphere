@@ -32,8 +32,8 @@ const VIDEO_TYPES = ['video/mp4', 'video/quicktime'];
 
 const SOURCE_LABELS: Record<ContentSource, string | null> = {
   Manual: null,
-  OpenAI: 'Written with OpenAI',
-  DemoFallback: 'Demo content',
+  OpenAI: 'Written by AI',
+  DemoFallback: 'Sample content',
   Seed: 'Sample post',
 };
 
@@ -163,7 +163,7 @@ export class ComposerPage implements HasUnsavedChanges {
   protected readonly statusLabel = computed(() => {
     switch (this.post()?.status) {
       case 'Scheduled': return 'Scheduled';
-      case 'PublishedSimulated': return 'Published (simulated)';
+      case 'PublishedSimulated': return 'Practice publish';
       case 'Published': return 'Published';
       case 'Draft': return 'Draft';
       default: return 'New post';
@@ -181,8 +181,11 @@ export class ComposerPage implements HasUnsavedChanges {
     if (this.platform() === 'Instagram' && !this.videoName()) {
       const ratio = info.width / info.height;
       if (info.width < 320) out.push('Instagram needs pictures at least 320 pixels wide.');
-      if (ratio < 0.8) out.push('This picture is taller than 4:5, so Instagram will crop it.');
-      else if (ratio > 1.91) out.push('This picture is wider than 1.91:1, so Instagram will crop it.');
+      if (ratio < 0.8) out.push('This picture is taller than 4:5, which Instagram doesn’t accept for a live post. Crop it first.');
+      else if (ratio > 1.91) out.push('This picture is wider than 1.91:1, which Instagram doesn’t accept for a live post. Crop it first.');
+      const name = (this.imageName() ?? '').toLowerCase();
+      if (name && !/\.jpe?g$/.test(name)) out.push('Instagram only accepts JPEG pictures for live posts. Save this one as a JPEG first (practice posts don’t mind).');
+      if (info.sizeBytes !== null && info.sizeBytes > 8 * 1024 * 1024) out.push('Instagram accepts pictures up to 8 MB. This one is bigger.');
     }
     return out;
   });

@@ -52,12 +52,12 @@
       @if (a.isSample) {
         <div class="alert demo" role="note">
           <strong>Sample analytics</strong>
-          <span>These numbers are seeded sample data for the demo workspace. They are not from a real Instagram or Facebook account.</span>
+          <span>These numbers are example data for the demo workspace. They are not from a real Instagram or Facebook account.</span>
         </div>
       } @else if (a.includesSample) {
         <div class="alert demo" role="note">
           <strong>Includes sample analytics</strong>
-          <span>Some of these numbers are seeded sample data. The rest come from real posts.</span>
+          <span>Some of these numbers are example data. The rest come from your own posts.</span>
         </div>
       }
 
@@ -65,7 +65,7 @@
         <div class="alert warn" role="note">
           <strong>These numbers are not from the last few days</strong>
           <span>
-            {{ note }} Platforms report with a delay, and sample numbers stop at the day they were created.
+            {{ note }} Numbers can arrive with a delay, and example numbers stop at the day they were created.
             @if (a.isSample) { <a routerLink="/dashboard">Reset the demo data on the dashboard</a> to refresh them. }
           </span>
         </div>

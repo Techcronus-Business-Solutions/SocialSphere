@@ -10,7 +10,7 @@ import { ZonedDatePipe } from '../../shared/zoned-date.pipe';
     <div class="page">
       <div class="page-head row">
         <div>
-          <p class="muted">Every publish attempt, live or simulated, saved to your workspace. Times are shown in your time zone.</p>
+          <p class="muted">Every publish attempt, live or practice, saved to your workspace. Times are shown in your time zone.</p>
         </div>
         <span class="spacer"></span>
         <button (click)="load()">Refresh</button>
@@ -28,14 +28,14 @@ import { ZonedDatePipe } from '../../shared/zoned-date.pipe';
               <div class="main">
                 <div class="row">
                   @if (!r.success) { <span class="badge bad">Failed</span> }
-                  @else if (r.simulated) { <span class="badge demo">Simulated</span> }
+                  @else if (r.simulated) { <span class="badge demo">Practice</span> }
                   @else { <span class="badge ok">Live</span> }
-                  @if (r.isDemoContent) { <span class="badge demo plain">Demo content</span> }
+                  @if (r.isDemoContent) { <span class="badge demo plain">Sample content</span> }
                   <span class="muted small">{{ r.at | zonedDate }}</span>
                 </div>
                 <p>{{ r.message }}</p>
                 <p class="muted small preview">“{{ r.textPreview }}”</p>
-                @if (r.permalinkHint) { <p class="small"><a [href]="r.permalinkHint" target="_blank" rel="noopener noreferrer">View the post on Facebook</a></p> }
+                @if (r.permalinkHint) { <p class="small"><a [href]="r.permalinkHint" target="_blank" rel="noopener noreferrer">View the post on {{ r.platform }}</a></p> }
                 @if (r.postId) { <p class="mono muted">{{ r.postId }}</p> }
               </div>
             </div>

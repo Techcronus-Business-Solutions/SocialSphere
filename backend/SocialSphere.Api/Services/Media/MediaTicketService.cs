@@ -15,34 +15,52 @@ namespace SocialSphere.Api.Services.Media;
 /// token and cannot be used for anything else. It names exactly one user and one file, it carries an expiry time,
 /// and it is signed with a key derived from (but different to) the sign-in key, so it cannot be forged or altered.
 /// Anyone who has the link can watch that one file until it expires, so treat it like any other private link.
+///
+/// The same kind of ticket also makes the short-lived public link Instagram needs to download a picture
+/// (<see cref="IssueImageLink"/>). Those are signed with a third key, so a video-play ticket can never be used as a
+/// picture link or the other way round, and they last a different time.
 /// </summary>
 public sealed class MediaTicketService
 {
     private readonly byte[] _key;
+    private readonly byte[] _imageKey;
     private readonly TimeProvider _time;
     private readonly TimeSpan _lifetime;
+    private readonly TimeSpan _imageLifetime;
 
     public MediaTicketService(IOptions<JwtOptions> jwt, IOptions<MediaOptions> media, TimeProvider time)
     {
         _lifetime = TimeSpan.FromSeconds(Math.Clamp(media.Value.TicketSeconds, 1, 3600));
+        _imageLifetime = TimeSpan.FromSeconds(Math.Clamp(media.Value.PublicLinkSeconds, 30, 3600));
         var signing = jwt.Value.SigningKey;
         if (string.IsNullOrWhiteSpace(signing) || signing.Length < 32)
             throw new InvalidOperationException("Jwt:SigningKey must be at least 32 characters. Set Jwt__SigningKey in .env.");
         // A different key from the one that signs login tokens, so one can never stand in for the other.
         _key = SHA256.HashData(Encoding.UTF8.GetBytes("socialsphere-media-ticket|" + signing));
+        _imageKey = SHA256.HashData(Encoding.UTF8.GetBytes("socialsphere-media-public-image|" + signing));
         _time = time;
     }
 
-    public (string Ticket, DateTimeOffset ExpiresAt) Issue(Guid userId, string name)
-    {
-        var expires = _time.GetUtcNow().Add(_lifetime);
-        var payload = $"{userId:N}|{name}|{expires.ToUnixTimeSeconds()}";
-        var body = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(payload));
-        return (body + "." + Sign(body), expires);
-    }
+    public (string Ticket, DateTimeOffset ExpiresAt) Issue(Guid userId, string name) => IssueWith(_key, _lifetime, userId, name);
 
     /// <summary>The user and file the ticket was issued for, or null if it is forged, damaged or out of date.</summary>
-    public (Guid UserId, string Name)? Verify(string? ticket)
+    public (Guid UserId, string Name)? Verify(string? ticket) => VerifyWith(_key, ticket);
+
+    /// <summary>A short-lived ticket for one picture, to put in the public link Instagram downloads it from.</summary>
+    public (string Ticket, DateTimeOffset ExpiresAt) IssueImageLink(Guid userId, string name) => IssueWith(_imageKey, _imageLifetime, userId, name);
+
+    /// <summary>The user and picture a public link was issued for, or null if it is forged, damaged, out of date, or not a picture link.</summary>
+    public (Guid UserId, string Name)? VerifyImageLink(string? ticket) => VerifyWith(_imageKey, ticket);
+
+    private (string Ticket, DateTimeOffset ExpiresAt) IssueWith(byte[] key, TimeSpan lifetime, Guid userId, string name)
+    {
+        var expires = _time.GetUtcNow().Add(lifetime);
+        var payload = $"{userId:N}|{name}|{expires.ToUnixTimeSeconds()}";
+        var body = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(payload));
+        return (body + "." + Sign(key, body), expires);
+    }
+
+    private (Guid UserId, string Name)? VerifyWith(byte[] key, string? ticket)
     {
         if (string.IsNullOrEmpty(ticket) || ticket.Length > 400) return null;
         var dot = ticket.IndexOf('.');
@@ -50,7 +68,7 @@ public sealed class MediaTicketService
 
         var body = ticket[..dot];
         var given = ticket[(dot + 1)..];
-        var expected = Sign(body);
+        var expected = Sign(key, body);
         if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(given), Encoding.ASCII.GetBytes(expected))) return null;
 
         string payload;
@@ -65,9 +83,9 @@ public sealed class MediaTicketService
         return (userId, parts[1]);
     }
 
-    private string Sign(string body)
+    private static string Sign(byte[] key, string body)
     {
-        using var hmac = new HMACSHA256(_key);
+        using var hmac = new HMACSHA256(key);
         return WebEncoders.Base64UrlEncode(hmac.ComputeHash(Encoding.ASCII.GetBytes(body)));
     }
 }

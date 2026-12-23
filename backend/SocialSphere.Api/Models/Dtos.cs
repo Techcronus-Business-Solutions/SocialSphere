@@ -53,7 +53,7 @@ public sealed class PublishRequest
     [Url, StringLength(500)]
     public string? Link { get; set; }
 
-    /// <summary>Publicly reachable JPEG/PNG URL. Required for live Instagram publishing.</summary>
+    /// <summary>Publicly reachable JPEG URL. Required for live Instagram publishing. For a saved post the backend fills it in with a short-lived link to the post's picture.</summary>
     [Url, StringLength(1000)]
     public string? ImageUrl { get; set; }
 
@@ -111,4 +111,5 @@ public sealed record SystemStatusDto(
     bool AppCredentialsConfigured,
     string Environment,
     bool ScheduledPublishingEnabled,
-    int SchedulePollSeconds);
+    int SchedulePollSeconds,
+    bool PublicMediaConfigured);

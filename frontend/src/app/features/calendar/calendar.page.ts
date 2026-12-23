@@ -242,7 +242,7 @@ export class CalendarPage {
   }
 
   protected statusText(p: Post): string {
-    return p.status === 'PublishedSimulated' ? 'Published (simulated)' : p.status === 'Published' ? 'Published' : p.status === 'Scheduled' ? 'Scheduled' : 'Draft';
+    return p.status === 'PublishedSimulated' ? 'Practice publish' : p.status === 'Published' ? 'Published' : p.status === 'Scheduled' ? 'Scheduled' : 'Draft';
   }
 
   protected chipLabel(p: Post): string {
@@ -271,7 +271,7 @@ export class CalendarPage {
   protected onPublished(r: PostPublishResult): void {
     this.justPublishedId.set(r.post.id);
     this.toast.show(
-      r.result.simulated ? 'Published in simulation mode. Nothing was posted.' : 'Published live.',
+      r.result.simulated ? 'Practice publish. Nothing was posted.' : 'Published live.',
       r.result.simulated ? 'info' : 'success',
       r.result.permalinkHint ? { label: 'View post', url: r.result.permalinkHint } : undefined,
     );

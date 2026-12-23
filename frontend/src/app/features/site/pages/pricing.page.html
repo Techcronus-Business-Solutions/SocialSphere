@@ -1,0 +1,54 @@
+<section class="s-wide s-phero">
+  <h1 class="s-h1">Start free, then grow when you’re ready</h1>
+  <p class="s-lead">Every plan has the AI writer, the previews, the calendar and the story maker. Bigger plans include more of everything and post to your own accounts.</p>
+</section>
+
+<section class="s-wide" aria-label="Plans">
+  <s-plans />
+</section>
+
+<section class="s-sec s-wide" aria-labelledby="cmp-t">
+  <div class="s-head-block">
+    <h2 class="s-h2" id="cmp-t" sReveal>Side by side</h2>
+  </div>
+  @if (plans(); as list) {
+    <div class="tw" sReveal="rise" tabindex="0" role="region" aria-labelledby="cmp-t">
+      <table role="table">
+        <caption class="s-sr">What each plan includes</caption>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader"><span class="s-sr">What is included</span></th>
+            @for (p of list; track p.tier) {
+              <th scope="col" role="columnheader" [class.hot]="p.recommended">{{ p.name }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          @for (r of rows; track r.label) {
+            <tr role="row">
+              <th scope="row" role="rowheader">{{ r.label }}</th>
+              @for (p of list; track p.tier) {
+                <td role="cell" [attr.data-plan]="p.name" [class.hot]="p.recommended">{{ r.value(p.limits) }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+  <p class="s-muted bill">Billing is in preview. Prices are shown so you can plan ahead; nothing is charged and we never ask for card details. Moving to a smaller plan never deletes anything you made.</p>
+</section>
+
+<section class="s-sec-tight" aria-labelledby="pq-t">
+  <div class="s-wrap">
+    <div class="s-head-block">
+      <h2 class="s-h2" id="pq-t" sReveal>Questions about plans</h2>
+    </div>
+    <s-faq [items]="faq" [firstOpen]="true" />
+    <p class="more"><a class="s-link" routerLink="/faq">See all the questions</a></p>
+  </div>
+</section>
+
+<section class="s-sec-tight">
+  <s-cta-band title="Try the free plan today." text="No card, no commitment. Write a post, preview it for Facebook and Instagram and put it on your calendar." />
+</section>

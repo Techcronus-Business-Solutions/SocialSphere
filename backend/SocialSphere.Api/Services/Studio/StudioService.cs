@@ -14,8 +14,8 @@ namespace SocialSphere.Api.Services.Studio;
 public sealed class StudioService(AppDbContext db, CurrentUser current, OpenAiClient openAi)
 {
     public StudioStatusDto Status() => openAi.IsConfigured
-        ? new StudioStatusDto(true, openAi.Model, $"OpenAI ({openAi.Model})")
-        : new StudioStatusDto(false, null, "Demo writer (OpenAI is not configured)");
+        ? new StudioStatusDto(true, openAi.Model, "AI writing")
+        : new StudioStatusDto(false, null, "Sample writer (AI writing is off)");
 
     public bool UsesOpenAi => openAi.IsConfigured;
 
@@ -67,18 +67,17 @@ public sealed class StudioService(AppDbContext db, CurrentUser current, OpenAiCl
                 }
                 else
                 {
-                    notice = "OpenAI's answer could not be used. Showing demo content instead.";
+                    notice = "The AI's answer couldn't be used, so these ideas come from our sample writer. You can try again.";
                 }
             }
             else
             {
-                notice = $"{outcome.Failure} Showing demo content instead.";
+                notice = $"{outcome.Failure} These ideas come from our sample writer instead. You can try again.";
             }
         }
         else
         {
-            notice = "OpenAI is not configured, so these ideas come from the built-in demo writer. " +
-                     "Add OpenAI__ApiKey to your .env file to write with OpenAI.";
+            notice = "AI writing isn't switched on yet, so these ideas come from our sample writer.";
         }
 
         raw ??= DemoWriter.Write(brief);
@@ -90,8 +89,8 @@ public sealed class StudioService(AppDbContext db, CurrentUser current, OpenAiCl
         var finished = raw.Select(r => Finish(r, brief, maxTags)).ToList();
 
         var label = source == ContentSource.OpenAI
-            ? $"Written with OpenAI ({model})"
-            : "Demo content from the built-in writer";
+            ? "Written by AI"
+            : "Sample content from our writer";
 
         return new StudioResultDto(source, label, notice, model, brief.Platform, finished, DateTimeOffset.UtcNow);
     }

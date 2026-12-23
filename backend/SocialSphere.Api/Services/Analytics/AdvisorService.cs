@@ -67,19 +67,18 @@ public sealed class AdvisorService(AppDbContext db, CurrentUser current, Analyti
 
         if (!openAi.IsConfigured)
         {
-            notice = "OpenAI is not configured, so this advice comes from the app's built-in analysis of your numbers. " +
-                     "Add OpenAI__ApiKey to your .env file to have OpenAI write it.";
+            notice = "AI writing isn't switched on yet, so this advice comes from SocialSphere's own analysis of your numbers.";
         }
         else if (!a.HasData)
         {
-            notice = "There are no analytics numbers yet, so OpenAI was not asked.";
+            notice = "There are no analytics numbers yet, so there is nothing for the AI to look at.";
         }
         else
         {
             var outcome = await openAi.CompleteJsonAsync(AdvisorPrompts.System, AdvisorPrompts.User(input, built), ct);
             if (outcome.Content is null)
             {
-                notice = $"{outcome.Failure} Showing the built-in analysis instead.";
+                notice = $"{outcome.Failure} This advice comes from SocialSphere's own analysis instead.";
             }
             else if (AdvisorParser.Parse(outcome.Content, built.Facts, today) is { Recommendations.Count: >= 2 } parsed)
             {
@@ -88,18 +87,18 @@ public sealed class AdvisorService(AppDbContext db, CurrentUser current, Analyti
                 headline = parsed.Headline ?? built.Headline;
                 recommendations = parsed.Recommendations;
                 if (parsed.Dropped > 0)
-                    notice = $"{parsed.Dropped} of OpenAI's {Plural(parsed.Dropped, "suggestion was", "suggestions were")} left out because " +
+                    notice = $"{parsed.Dropped} of the AI's {Plural(parsed.Dropped, "suggestion was", "suggestions were")} left out because " +
                              $"{Plural(parsed.Dropped, "it", "they")} repeated another suggestion, was incomplete, or quoted figures that are not in your data.";
             }
             else
             {
-                notice = "OpenAI's answer could not be used. Showing the built-in analysis instead.";
+                notice = "The AI's answer couldn't be used, so this advice comes from SocialSphere's own analysis.";
             }
         }
 
         var label = source == ContentSource.OpenAI
-            ? $"Written with OpenAI ({model})"
-            : "Built-in analysis (no AI used)";
+            ? "Written by AI"
+            : "SocialSphere analysis (no AI used)";
 
         return new AdvisorResultDto(
             Source: source, SourceLabel: label, Notice: notice, Model: model,

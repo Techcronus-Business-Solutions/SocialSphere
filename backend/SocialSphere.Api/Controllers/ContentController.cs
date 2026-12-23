@@ -31,5 +31,5 @@ public sealed class ContentController(
     [HttpGet("system/status")]
     public SystemStatusDto System() =>
         new(meta.Value.LivePublishingEnabled, meta.Value.GraphApiVersion, meta.Value.HasAppCredentials, env.EnvironmentName,
-            publishing.Value.BackgroundEnabled, publishing.Value.EffectivePollSeconds);
+            publishing.Value.BackgroundEnabled, publishing.Value.EffectivePollSeconds, meta.Value.EffectivePublicBaseUrl is not null);
 }

@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, isDevMode, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AccountStateService } from '../../core/account-state.service';
 import { ApiService, errorMessage } from '../../core/api.service';
@@ -10,11 +10,13 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
   Instagram: {
     idLabel: 'Instagram account ID',
     idHint: 'The numeric ID of your Instagram professional (business or creator) account. It is not your @username.',
-    tokenHint: 'A token from a Facebook Login app with instagram_basic and instagram_content_publish.',
+    tokenHint:
+      'A user token with pages_show_list, pages_read_engagement, instagram_basic and instagram_content_publish. The server turns it into a long-lived Page token and renews it when you sign in. A Page access token also works.',
     steps: [
       'Switch the Instagram account to a professional account and link it to a Facebook Page.',
-      'In a Meta app, use Graph API Explorer to get a token with instagram_basic, instagram_content_publish and pages_show_list.',
-      'Call /me/accounts?fields=instagram_business_account to find the numeric Instagram account ID.',
+      'In a Meta app, use Graph API Explorer to get a user token with pages_show_list, pages_read_engagement, instagram_basic and instagram_content_publish.',
+      'Call /me/accounts?fields=instagram_business_account to find the numeric Instagram account ID, then paste it here with that user token. The server swaps the token for a long-lived Page token and keeps it live.',
+      'Easier: close this form and use Connect with Instagram. It finds the account ID for you and nothing is pasted.',
     ],
   },
   Facebook: {
@@ -24,7 +26,7 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
       'A user token with pages_manage_posts, pages_read_engagement and pages_show_list. The server turns it into a long-lived Page token and renews it when you sign in. A Page access token also works.',
     steps: [
       'In a Meta app, use Graph API Explorer to get a user token with pages_manage_posts, pages_read_engagement and pages_show_list.',
-      'Paste the Page ID and that user token here. The server swaps it for a long-lived Page token and keeps it live (the server needs Meta__AppId and Meta__AppSecret set).',
+      'Paste the Page ID and that user token here. The server swaps it for a long-lived Page token and keeps it live.',
       'Already have a long-lived Page access token from /me/accounts? Paste that instead and it is used as it is.',
     ],
   },
@@ -40,26 +42,23 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
         <span class="platform-dot big" [class]="a.platform">{{ a.platform[0] }}</span>
         <div class="title">
           <h2>{{ a.platform }}</h2>
-          <p class="muted small">{{ a.configured ? a.displayName : 'Not set up yet' }}</p>
+          <p class="muted small">{{ a.configured ? a.displayName : 'Not connected yet' }}</p>
         </div>
         <span class="spacer"></span>
         <div class="row badges">
-          @if (a.configured) {
-            <span class="badge ok">Configured</span>
+          @if (!a.configured) {
+            <span class="badge">Not connected</span>
           } @else {
-            <span class="badge">Not configured</span>
-          }
-          @if (a.configured) {
             @switch (a.verification) {
-              @case ('Verified') { <span class="badge ok">Verified</span> }
-              @case ('Failed') { <span class="badge bad">Verification failed</span> }
-              @default { <span class="badge warn">Not verified</span> }
+              @case ('Verified') { <span class="badge ok">Connected</span> }
+              @case ('Failed') { <span class="badge bad">Needs attention</span> }
+              @default { <span class="badge warn">Not checked yet</span> }
             }
           }
-          @switch (a.publishMode) {
-            @case ('Live') { <span class="badge ok plain">Live publishing</span> }
-            @case ('Simulated') { <span class="badge warn plain">Simulated publishing</span> }
-            @default { <span class="badge demo plain">Demo mode</span> }
+          @if (a.publishMode === 'Live') {
+            <span class="badge ok plain">Posts go live</span>
+          } @else {
+            <span class="badge demo plain">Practice mode</span>
           }
         </div>
       </header>
@@ -67,44 +66,11 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
       @if (!editing()) {
         @if (a.configured) {
           <dl class="facts">
-            <dt>Display name</dt><dd>{{ a.displayName }}</dd>
-            <dt>{{ help().idLabel }}</dt><dd class="mono">{{ a.accountId }}</dd>
-            <dt>Access token</dt>
-            <dd>
-              @if (a.hasAccessToken) {
-                🔒 Stored encrypted on the backend
-                <span class="muted small">· updated {{ a.tokenUpdatedAt | zonedDate }}</span>
-              } @else {
-                <span class="error-text">Not saved</span>
-              }
-            </dd>
-            @if (a.remoteName) {
-              <dt>Meta reports</dt><dd>{{ a.remoteName }}</dd>
-            }
+            <dt>Account</dt><dd>{{ a.displayName }}</dd>
             @if (a.verifiedAt) {
               <dt>Last checked</dt><dd>{{ a.verifiedAt | zonedDate }}</dd>
             }
           </dl>
-
-          <div class="perms">
-            <h3>Permissions needed to publish</h3>
-            <ul>
-              @for (p of a.requiredPermissions; track p) {
-                <li>
-                  @if (a.verification !== 'Verified') {
-                    <span class="mark unknown" title="Verify to check">–</span>
-                  } @else if (!a.permissionsConfirmed) {
-                    <span class="mark unknown" title="Meta did not report permissions">?</span>
-                  } @else if (a.missingPermissions.includes(p)) {
-                    <span class="mark no">✕</span>
-                  } @else {
-                    <span class="mark yes">✓</span>
-                  }
-                  <code>{{ p }}</code>
-                </li>
-              }
-            </ul>
-          </div>
         }
 
         @if (a.notices.length) {
@@ -127,8 +93,8 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
               </div>
             } @else {
               <div class="alert info">
-                <strong>Simulated test. Nothing will be posted to Facebook.</strong>
-                <span>{{ a.notices.join(' ') || 'This account is not in live mode.' }}</span>
+                <strong>Practice test. Nothing will be posted to Facebook.</strong>
+                <span>{{ a.notices.join(' ') || 'This account is in practice mode.' }}</span>
               </div>
             }
             <div class="row">
@@ -143,7 +109,7 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
         @if (testResult(); as r) {
           @if (r.success) {
             <div class="alert" [class.ok]="!r.simulated" [class.info]="r.simulated" role="status">
-              <strong>{{ r.simulated ? 'Simulated test passed. Nothing was posted.' : 'Test post is live.' }}</strong>
+              <strong>{{ r.simulated ? 'Practice test finished. Nothing was posted.' : 'Test post is live.' }}</strong>
               <span>{{ r.message }}</span>
               @if (r.permalinkHint) { <a [href]="r.permalinkHint" target="_blank" rel="noopener noreferrer">View the test post on Facebook</a> }
               @for (why of r.reasons; track why) { <span class="small">{{ why }}</span> }
@@ -156,41 +122,79 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
           }
         }
 
-        @if (a.platform === 'Facebook') {
-          @if (!a.configured) {
-            <p class="muted small">
-              Approve SocialSphere on Facebook once. The server then keeps the connection alive, so nothing is pasted and
-              you don't need Meta's Graph API Explorer.
-            </p>
-          }
-          @if (loginUnavailable()) {
-            <p class="alert warn small">
-              Connect with Facebook needs <span class="mono">Meta__AppId</span> and <span class="mono">Meta__AppSecret</span>
-              set on the server (see the README), then restart the API.
-            </p>
-          }
+        @if (!a.configured) {
+          <p class="muted small">
+            @if (a.platform === 'Instagram') {
+              Click Connect with Instagram, approve SocialSphere on Facebook once, and choose the Facebook Page your Instagram
+              business or creator account is linked to. We find the Instagram account for you, and there is nothing to copy or paste.
+            } @else {
+              Click Connect with Facebook and approve SocialSphere once. There is nothing to copy or paste, and we never see your password.
+            }
+          </p>
+        }
+        @if (loginUnavailable()) {
+          <p class="alert warn small">
+            Connecting {{ a.platform }} isn’t available right now. Please try again later.
+          </p>
         }
 
         <footer class="row">
-          @if (a.platform === 'Facebook') {
-            <button class="primary" (click)="connectFacebook()" [disabled]="!!busy() || loginUnavailable()">
-              {{ busy() === 'connect' ? 'Opening Facebook…' : a.configured ? 'Reconnect with Facebook' : 'Connect with Facebook' }}
-            </button>
-            <button (click)="startEdit()" [disabled]="!!busy()">{{ a.configured ? 'Edit manually' : 'Set up manually' }}</button>
-          } @else {
-            <button class="primary" (click)="startEdit()">{{ a.configured ? 'Edit' : 'Set up ' + a.platform }}</button>
-          }
+          <button class="primary" (click)="connect()" [disabled]="!!busy() || loginUnavailable()">
+            {{ busy() === 'connect' ? 'Opening Facebook…' : (a.configured ? 'Reconnect with ' : 'Connect with ') + a.platform }}
+          </button>
           @if (a.configured) {
             <button (click)="verify()" [disabled]="busy() || !a.hasAccessToken">
-              {{ busy() === 'verify' ? 'Checking with Meta…' : 'Verify connection' }}
+              {{ busy() === 'verify' ? 'Checking…' : 'Check connection' }}
             </button>
             @if (a.platform === 'Facebook' && a.hasAccessToken) {
               <button (click)="openTest()" [disabled]="!!busy() || testOpen()">Send test post</button>
             }
             <span class="spacer"></span>
-            <button class="danger" (click)="remove()" [disabled]="!!busy()">Remove</button>
+            <button class="danger" (click)="remove()" [disabled]="!!busy()">Disconnect</button>
           }
         </footer>
+
+        @if (advanced) {
+          <details class="advanced">
+            <summary>Advanced</summary>
+            @if (a.configured) {
+              <dl class="facts">
+                <dt>{{ help().idLabel }}</dt><dd class="mono">{{ a.accountId }}</dd>
+                <dt>Access token</dt>
+                <dd>
+                  @if (a.hasAccessToken) {
+                    Stored encrypted
+                    <span class="muted small">· updated {{ a.tokenUpdatedAt | zonedDate }}</span>
+                  } @else {
+                    <span class="error-text">Not saved</span>
+                  }
+                </dd>
+                @if (a.remoteName) { <dt>Reported by Meta</dt><dd>{{ a.remoteName }}</dd> }
+              </dl>
+              <div class="perms">
+                <h3>Permissions needed to publish</h3>
+                <ul>
+                  @for (p of a.requiredPermissions; track p) {
+                    <li>
+                      @if (a.verification !== 'Verified') {
+                        <span class="mark unknown" title="Check the connection to see">–</span>
+                      } @else if (!a.permissionsConfirmed) {
+                        <span class="mark unknown" title="Not reported">?</span>
+                      } @else if (a.missingPermissions.includes(p)) {
+                        <span class="mark no">✕</span>
+                      } @else {
+                        <span class="mark yes">✓</span>
+                      }
+                      <code>{{ p }}</code>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+            <p class="muted small">Only needed if you can’t use the Connect button. You paste an access token instead.</p>
+            <div class="row"><button (click)="startEdit()" [disabled]="!!busy()">{{ a.configured ? 'Edit manually' : 'Set up manually' }}</button></div>
+          </details>
+        }
       } @else {
         <form class="stack" [formGroup]="form" (ngSubmit)="save()" autocomplete="off">
           <label class="field">
@@ -213,7 +217,7 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
           <label class="field">
             Access token
             <span class="hint">
-              {{ help().tokenHint }} It's sent once to your backend, encrypted there and never shown again.
+              {{ help().tokenHint }} It is saved encrypted and never shown again.
             </span>
             <input type="password" formControlName="accessToken" autocomplete="new-password" spellcheck="false"
                    [placeholder]="a.hasAccessToken ? 'Leave blank to keep the saved token' : 'Paste access token'" />
@@ -224,7 +228,7 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
             <ol>
               @for (s of help().steps; track s) { <li>{{ s }}</li> }
             </ol>
-            <p class="muted small">No credentials? Skip this. The app keeps working with labeled demo content and simulated publishing.</p>
+            <p class="muted small">Not sure? Close this form and use the Connect button instead.</p>
           </details>
 
 
@@ -254,6 +258,9 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
     .mark.no { background: var(--bad-bg); color: var(--bad); }
     .mark.unknown { background: #eef0f3; color: var(--muted); }
     .confirm { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: #fbfcfe; }
+    .advanced { font-size: 0.9rem; display: grid; gap: 12px; }
+    .advanced summary { cursor: pointer; font-weight: 600; color: var(--muted); }
+    .advanced[open] summary { margin-bottom: 8px; }
     .help { font-size: 0.88rem; background: #f8f9fb; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
     .help summary { cursor: pointer; font-weight: 600; }
     .help ol { margin: 8px 0; padding-left: 20px; display: grid; gap: 4px; }
@@ -264,6 +271,9 @@ export class AccountCardComponent {
   private readonly state = inject(AccountStateService);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(NonNullableFormBuilder);
+
+  /** Technical options (account ID, token, manual setup). Shown only in development builds. */
+  protected readonly advanced = isDevMode();
 
   readonly account = input.required<AccountStatus>();
   readonly help = computed(() => HELP[this.account().platform]);
@@ -306,7 +316,7 @@ export class AccountCardComponent {
         this.state.upsert(status);
         this.busy.set(null);
         this.editing.set(false);
-        this.flash(status.hasAccessToken ? 'Saved.' : 'Saved. Add an access token to verify the account.', 'ok');
+        this.flash(status.hasAccessToken ? 'Saved.' : 'Saved. Add an access token to check the connection.', 'ok');
       },
       error: (e) => {
         this.busy.set(null);
@@ -330,16 +340,16 @@ export class AccountCardComponent {
     });
   }
 
-  /** Opens Facebook's approval screen. The server makes the one-time state; the browser is only sent there and back. */
-  connectFacebook(): void {
+  /** Opens Facebook's approval screen (Instagram uses Facebook Login too). The server makes the one-time state; the browser is only sent there and back. */
+  connect(): void {
     if (this.busy()) return;
     this.busy.set('connect');
-    this.api.startFacebookLogin().subscribe({
+    this.api.startFacebookLogin(this.account().platform).subscribe({
       next: ({ url }) => {
         // Only ever leave for Facebook itself, whatever the server answered.
         if (!/^https:\/\/www\.facebook\.com\//.test(url)) {
           this.busy.set(null);
-          this.flash('The server gave an unexpected address, so Facebook was not opened.', 'bad');
+          this.flash('We couldn’t open Facebook. Please try again.', 'bad');
           return;
         }
         window.location.assign(url);
@@ -375,7 +385,7 @@ export class AccountCardComponent {
 
   remove(): void {
     this.toast
-      .confirm(`Remove the ${this.account().platform} account and delete its stored token?`, 'Remove')
+      .confirm(`Disconnect ${this.account().platform}? SocialSphere will stop posting to it.`, 'Disconnect')
       .subscribe((yes) => { if (yes) this.removeNow(); });
   }
 
@@ -385,7 +395,7 @@ export class AccountCardComponent {
       next: (status) => {
         this.state.upsert(status);
         this.busy.set(null);
-        this.flash('Removed. This platform is back in demo mode.', 'info');
+        this.flash(`Disconnected. Posts to ${this.account().platform} are practice only until you connect again.`, 'info');
       },
       error: (e) => {
         this.busy.set(null);

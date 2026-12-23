@@ -41,6 +41,7 @@ public sealed partial class PostPublisher(
     PublishingService publisher,
     PublishLog log,
     MediaStore media,
+    PublicImageLinks publicLinks,
     PostPublishLock locks,
     TimeProvider time,
     ILogger<PostPublisher> logger)
@@ -182,7 +183,13 @@ public sealed partial class PostPublisher(
         };
         request.Link = FirstUrl(request.Text);
         if (MediaStore.IsImageName(post.ImagePath) && media.Exists(uid, post.ImagePath!))
+        {
             request.LocalImage = new LocalImage(media.PathFor(uid, post.ImagePath!), MediaStore.ContentTypeFor(post.ImagePath!));
+            // Instagram downloads the picture itself, so it gets a short-lived public link to just this one picture
+            // (null when no public address is set, which the publish then explains). Facebook gets the file's bytes instead.
+            if (post.Platform == SocialPlatform.Instagram)
+                request.ImageUrl = publicLinks.Create(uid, post.ImagePath!);
+        }
         return request;
     }
 

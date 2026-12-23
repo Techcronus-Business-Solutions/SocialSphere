@@ -5,6 +5,60 @@ import { ShellComponent } from './layout/shell.component';
 
 export const routes: Routes = [
   {
+    // The public site: one frame (menu, footer, dark background) around every public page. Paths that aren't public
+    // pages fall through to the routes below.
+    path: '',
+    loadComponent: () => import('./features/site/site.layout').then((m) => m.SiteLayout),
+    children: [
+      {
+        // Visitors who are already signed in are sent straight to their dashboard (guestGuard).
+        path: '',
+        pathMatch: 'full',
+        title: 'SocialSphere AI · Write, preview and schedule your Facebook and Instagram posts',
+        data: { description: 'Type an idea and watch SocialSphere AI write your post, preview it on Facebook and Instagram, and schedule it. Free to start, no card needed.' },
+        canActivate: [guestGuard],
+        loadComponent: () => import('./features/site/pages/home.page').then((m) => m.HomePage),
+      },
+      {
+        path: 'features',
+        title: 'Features · SocialSphere AI',
+        data: { description: 'An AI writer, live Instagram and Facebook previews, one calendar, a story maker and simple analytics, all in one place.' },
+        loadComponent: () => import('./features/site/pages/features.page').then((m) => m.FeaturesPage),
+      },
+      {
+        path: 'how-it-works',
+        title: 'How it works · SocialSphere AI',
+        data: { description: 'Describe the post, make it yours, pick a time and connect your accounts. See how a post goes from a few words to published.' },
+        loadComponent: () => import('./features/site/pages/how.page').then((m) => m.HowPage),
+      },
+      {
+        path: 'facebook-instagram',
+        title: 'Facebook and Instagram · SocialSphere AI',
+        data: { description: 'Connect your Facebook Page and Instagram professional account once, preview every post, and publish from one place.' },
+        loadComponent: () => import('./features/site/pages/platforms.page').then((m) => m.PlatformsPage),
+      },
+      {
+        path: 'pricing',
+        title: 'Pricing · SocialSphere AI',
+        data: { description: 'Start free. Compare what each SocialSphere AI plan includes. Billing is in preview and no card is needed.' },
+        loadComponent: () => import('./features/site/pages/pricing.page').then((m) => m.PricingPage),
+      },
+      {
+        path: 'faq',
+        title: 'Questions and answers · SocialSphere AI',
+        data: { description: 'Answers about signing up, connecting Facebook and Instagram, the AI writer, plans and how your data is handled.' },
+        loadComponent: () => import('./features/site/pages/faq.page').then((m) => m.FaqPage),
+      },
+      {
+        // Public to everyone, signed in or not, so customers and Meta can read it.
+        path: 'privacy',
+        title: 'Privacy policy · SocialSphere AI',
+        data: { description: 'What SocialSphere AI keeps, who it is shared with, how long it is kept and the choices you have.' },
+        loadComponent: () => import('./features/legal/privacy.page').then((m) => m.PrivacyPage),
+      },
+    ],
+  },
+  {
     path: 'login',
     title: 'Sign in · SocialSphere AI',
     canActivate: [guestGuard],

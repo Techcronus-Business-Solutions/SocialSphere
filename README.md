@@ -74,12 +74,13 @@ The sidebar shows whether the API and PostgreSQL are reachable. If either isn't,
 
 ## Signing in
 
-Open http://localhost:4200. Everything except the login page needs a signed-in user.
+Open http://localhost:4200. You land on the public home page. Everything except the home, sign-in and sign-up pages needs a signed-in user.
 
 | | |
 |---|---|
-| One click | **Use the demo account** on the login page |
 | Email and password | `demo@socialsphere.ai` / `Demo@12345` (change with `Demo__Password` before the first run) |
+
+The sign-in page has no demo button and no pre-filled email, so customers see a plain sign-in form. The demo account still exists for your own testing: sign in with the email and password above, or call `POST /api/auth/demo` while `Demo__Enabled=true`. Set `Demo__Enabled=false` for any deployment customers use.
 
 - The demo workspace is a neighborhood coffee shop, **Maple & Bean Coffee**, with campaigns, drafts, scheduled posts, simulated "published" posts and 60 days of sample analytics. All of it is flagged `IsSample` in the database and labeled **Sample** in the app.
 - Passwords are stored only as ASP.NET Core Identity hashes (PBKDF2). After 8 failed sign-ins for an email, that email is locked for 5 minutes.
@@ -118,7 +119,7 @@ The numbers live in one place, `backend/SocialSphere.Api/Services/Plans/PlanCata
 - **Nothing is ever charged.** Prices are for show. The app never asks for a card or any payment detail. The paid plans carry a tick box ("I understand this is a demo ...") that the API also requires.
 - **Limits are enforced by the API**, not just shown. Going over one returns `403` with a plain sentence that names your plan, the number and what to do ("Your Demo plan keeps up to 30 posts and you already have 30. Delete a post to free a spot, or upgrade to Enterprise (up to 300 posts)."). The problem body also carries `code: "plan_limit"`, `limit`, `plan` and `upgradeTo`. Asking the AI too often returns `429` with the number of seconds to wait.
 - **Plan & usage** (`/settings/plan`, also the plan badge at the top right of every page): your plan, how much of each limit you have used, a comparison of the three plans, and a button to switch. Switching is simulated and instant. **Downgrading never deletes anything:** if you are over the smaller plan's limits you keep your content and can't add more until you are back under.
-- **The one-click demo account** (Maple & Bean Coffee) is on **Organization** so every feature can be shown, and its plan is locked so a demo can't leave it on a smaller plan by accident. Accounts you create start empty. Tick **Start with sample content** on the register page for a small coffee-shop workspace (15 posts, 5 scheduled) that fits inside the Demo limits.
+- **The demo account** (Maple & Bean Coffee) is on **Organization** so every feature can be shown, and its plan is locked so a demo can't leave it on a smaller plan by accident. Accounts you create start empty. Tick **Start with sample content** on the register page for a small coffee-shop workspace (15 posts, 5 scheduled) that fits inside the Demo limits.
 - **Passwords** need 8 to 128 characters with at least one letter and one number, can't be a very common password and can't contain the part of your email before the `@`.
 - **Sign-up protection.** One IP address may try `Registration__MaxPerHourPerIp` sign-ups per hour (default 10). `Registration__Enabled=false` turns sign-ups off: the login page hides the link and the register page says sign-ups are turned off. Existing accounts keep working.
 - **Upgrading an existing database.** When the API starts it adds what is missing, with no data loss: the `users` plan columns (`Plan`, `PlanChangedAtUtc`), the `posts.VideoPath` column and the `stories` table. **Restart the API after updating the code** so this runs. If anything about the database looks wrong afterwards, `--reset-db` rebuilds it (see Database).
@@ -139,6 +140,7 @@ The numbers live in one place, `backend/SocialSphere.Api/Services/Plans/PlanCata
 | `GET /api/dashboard` | Counts, next scheduled post, upcoming posts, drafts, 7-day reach and engagement |
 | `POST /api/demo/reset` | Puts the demo content back to its original sample state |
 | `GET/PUT/DELETE /api/accounts/{platform}`, `POST .../verify` | Instagram and Facebook account setup (per user, in the database) |
+| `POST /api/accounts/facebook/connect/start?platform=Facebook\|Instagram`, `GET .../callback`, `GET .../session/{id}`, `POST .../session/{id}/select` | **Connect with Facebook / Instagram**: the one-time login link, Facebook's return address, the Pages (or Instagram accounts) offered, and the choice. No token is ever returned |
 | `GET /api/studio/status` | Whether OpenAI is configured, and which model (never the key) |
 | `POST /api/studio/generate` | Writes 1 to 4 ideas for a brief. Each says whether OpenAI or the demo writer wrote it |
 | `POST /api/studio/variations` | Rewrites one idea: `different`, `shorter`, or a tone (`friendly`, `professional`, `playful`, `urgent`) |
@@ -149,6 +151,7 @@ The numbers live in one place, `backend/SocialSphere.Api/Services/Plans/PlanCata
 | `POST /api/media`, `GET/DELETE /api/media/{name}` | Upload a picture (multipart field `file`), fetch it (signed-in owner only), delete a picture or video if no post or story uses it |
 | `POST /api/media/video` | Upload an MP4 or MOV (multipart field `file`). Returns its size, length, shape and codec when they can be read, plus advice (never a refusal) |
 | `POST /api/media/{name}/ticket` | A playback link for one of your videos, good for 15 minutes |
+| `GET\|HEAD /api/media/public/{ticket}/picture.jpg` | The signed, short-lived public link Instagram downloads a post's picture from (live Instagram posts only). No sign-in: the link is the credential, it names one picture and expires in 10 minutes. Anything that isn't one of your pictures gets 404 |
 | `GET /api/media/play/{ticket}` | Streams the video to a `<video>` tag with range requests. The link itself is the credential, so it expires and works for that one file only |
 | `GET/POST /api/stories`, `GET/PUT/DELETE /api/stories/{id}`, `POST /api/stories/{id}/duplicate` | Your saved stories (drafts) |
 | `POST /api/studio/story/generate` | The AI writes a multi-slide story from a brief. Says whether OpenAI or the built-in writer wrote it |
@@ -211,7 +214,7 @@ The built-in writer is deterministic (five angles times four tones, plus the sho
 
 ## Pictures, scheduling and the calendar
 
-**Pictures.** In the composer, drop or choose a JPEG, PNG or WebP (up to 8 MB). The preview shows the picture, with warnings when Instagram would crop it (taller than 4:5, wider than 1.91:1) or when it is narrower than 320 pixels. A description (alt text) is optional. A picture you upload and then replace, remove or discard is deleted again. An Instagram post needs a picture before it can be scheduled, and a scheduled Instagram post keeps its picture until you unschedule it.
+**Pictures.** In the composer, drop or choose a JPEG, PNG or WebP (up to 8 MB). The preview shows the picture, with warnings when Instagram would crop it (taller than 4:5, wider than 1.91:1) or when it is narrower than 320 pixels. For a **live** Instagram post the picture must also be a JPEG between 4:5 and 1.91:1 (see *Posting live to Instagram*). A description (alt text) is optional. A picture you upload and then replace, remove or discard is deleted again. An Instagram post needs a picture before it can be scheduled, and a scheduled Instagram post keeps its picture until you unschedule it.
 
 How uploads are handled:
 
@@ -285,8 +288,9 @@ All secrets live in `.env` (from `.env.example`) or in .NET user-secrets, **neve
 | `Meta__LivePublishingEnabled`, `Meta__AppId`, `Meta__AppSecret` | no | Real Meta publishing. Off by default. The app ID and secret let the API read a Page token's permissions when you click Verify |
 | `Meta__GraphApiVersion` | no | Graph API version, default `v26.0` |
 | `Meta__AppUrl`, `Meta__OAuthRedirectUri` | no | For **Connect with Facebook**. `Meta__AppUrl` is the address you open SocialSphere at (default `http://localhost:4200`); Facebook sends people back to `Meta__AppUrl` + `/api/accounts/facebook/connect/callback`, and then they land on the Social accounts page. `Meta__OAuthRedirectUri` replaces that callback address (for HTTPS, say). Whatever it is must be listed in your Meta app's Valid OAuth Redirect URIs exactly |
-| `Meta__LoginConfigId`, `Meta__LoginSeconds` | no | `Meta__LoginConfigId` is only for Meta apps that use Facebook Login for Business (a configuration ID that replaces the permission list). `Meta__LoginSeconds` is how long a Facebook login may take (default 600) |
-| `Meta__TokenCheckHours`, `Meta__RenewBeforeDays` | no | How often the server re-checks every saved Facebook token in the background and renews the ones running out (default 6 hours, `0` turns the background check off; the check when someone signs in stays on), and how many days before a token ends it is renewed (default 14). See *Keeping the Facebook token live* |
+| `Meta__LoginConfigId`, `Meta__LoginSeconds` | no | `Meta__LoginConfigId` is only for Meta apps that use Facebook Login for Business (a configuration ID that replaces the permission list; put the Facebook **and** Instagram permissions in it). `Meta__LoginSeconds` is how long a Facebook login may take (default 600) |
+| `Meta__PublicBaseUrl`, `Media__PublicLinkSeconds` | for live Instagram | `Meta__PublicBaseUrl` is the public **https** address that reaches this API (a tunnel such as `https://example.trycloudflare.com`, no path). Instagram downloads each picture from it, so without it live Instagram posts are refused. `Media__PublicLinkSeconds` is how long one picture link works (default 600, between 30 and 3600). See *Posting live to Instagram* |
+| `Meta__TokenCheckHours`, `Meta__RenewBeforeDays` | no | How often the server re-checks every saved Facebook and Instagram token in the background and renews the ones running out (default 6 hours, `0` turns the background check off; the check when someone signs in stays on), and how many days before a token ends it is renewed (default 14). See *Keeping the Facebook token live* |
 | `Publishing__BackgroundEnabled` | no | `true` (default) sends scheduled posts when their time comes. `false` keeps them scheduled |
 | `Publishing__PollSeconds`, `Publishing__MaxAttempts`, `Publishing__RetryBaseSeconds`, `Publishing__LateGraceMinutes` | no | How often the publisher looks (30), how many tries a failing post gets before it goes back to drafts (3), the wait before the second try, doubling after that (120 s), and how late a post may be and still be sent (720 minutes) |
 | `Database__ResetOnStartup` | no | `true` wipes the database on every start |
@@ -313,7 +317,7 @@ Schema (EF Core, `backend/SocialSphere.Api/Persistence`):
 | `posts` | Caption, hashtags (`text[]`), hook, CTA, image, video (`VideoPath`), status, schedule | `Draft` / `Scheduled` / `PublishedSimulated` / `Published`. A check constraint makes scheduled posts carry a time and time zone. `ScheduledAtUtc` + `ScheduledTimeZone` avoid silent time conversion |
 | `analytics_records` | Daily reach, impressions, engagement, clicks and more, per platform and optionally per post | `IsSample` marks seeded data. Non-negative check |
 | `stories` | Saved stories: title, brief, source label and the slides as one JSON document (`SlidesJson`) | The API rebuilds and validates the JSON on every save. Owned by a user |
-| `social_accounts` | Connected Instagram/Facebook accounts | Tokens stored encrypted (the Page token, and for Facebook the long-lived user token it was made from, plus the date Meta says the token ends). One per platform per user |
+| `social_accounts` | Connected Instagram/Facebook accounts | Tokens stored encrypted (the Page token, and the long-lived user token it was made from when you used Connect with Facebook / Instagram, plus the date Meta says the token ends). One per platform per user |
 | `publish_records` | Every simulated or live publish attempt | |
 
 Every user-owned table has a `UserId` foreign key (cascade delete) and indexes on the columns used for listing and calendar queries.
@@ -417,9 +421,49 @@ One limit no server can remove: Meta ends its access to a person's data about 90
 - The sample posts, the Demo plan, an account that isn't verified or lacks permissions, and anything while `Meta__LivePublishingEnabled` is false. The confirmation and the result say which reason applies.
 - **Text from the built-in demo writer** (what the AI Content Studio produces without an OpenAI key, labeled demo content) is simulated **unless you confirm it**. On a live account, **Publish now** shows a box, "I've read this text and want it posted live". Tick it and that one publish goes to your real Page. The tick applies to that click only. **Scheduled posts with demo-writer text stay simulated**, so for those, write the text yourself in the composer or use an OpenAI key. The sample posts can never be confirmed.
 - **Videos.** Live video posting isn't built. A post with a video is refused for live publishing and nothing is posted.
-- **Instagram.** Instagram's API can't take a file upload or a text-only post. A live Instagram post needs a picture at a public web address, which stored pictures don't have, so Instagram stays simulated or is refused with the reason.
+- **Instagram without a public address.** Instagram's API can't take a file upload or a text-only post. A live Instagram post needs a picture Instagram can download, which takes a public https address (`Meta__PublicBaseUrl`). Without it, or for a post with no picture, the post is refused with the reason and nothing is sent. See *Posting live to Instagram*.
 
 **When something goes wrong.** Meta's own error message is shown and the post stays as it was, so you can fix the cause and try again. A scheduled post that fails is tried 3 times (after about 2 minutes, then 4), then taken off the schedule and returned to drafts. Every attempt is in the Publish log. A post is never sent twice at once. If a post is out on Facebook but its status couldn't be saved, the API logs an error saying so (check Facebook before posting it again).
+
+## Posting live to Instagram
+
+Instagram uses **the same Meta app, the same Facebook login and the same automatic token renewal** as Facebook, so there is one more button and one more setting. Like live Facebook posting, it was built and tested against a **mock Meta only**: the Graph API isn't reachable from the build environment, and Instagram's reaction to the picture link in particular is unproven, so treat the first real post as the real test.
+
+**What Instagram needs that Facebook doesn't**
+
+- An Instagram **professional account** (business or creator) **linked to a Facebook Page** you manage. A personal Instagram account can't be posted to by the API. In the Instagram app: Settings, switch to a professional account, then link it to your Page (the menu names change, so look for "Account type" and "Linked accounts" or the Page's own Instagram settings).
+- **More permissions** on the login: `pages_show_list`, `pages_read_engagement`, `instagram_basic` and `instagram_content_publish`. The **Connect with Instagram** button asks for exactly these. In Development mode they work for people who have a role on the app. If your app uses **Facebook Login for Business**, open the configuration you made for Facebook (the one whose ID is `Meta__LoginConfigId`), add the four Instagram permissions to it (and the Instagram account as an asset if the configuration offers one) and save it. One configuration can serve both buttons. The Instagram login uses the same return address as Facebook, so nothing new goes under Valid OAuth Redirect URIs.
+- **A public address for the picture.** Instagram doesn't take an upload: it downloads the picture itself from a web address, and that address has to be reachable from the internet. SocialSphere runs on your computer, so run a tunnel that forwards to the API (port 5081) and tell the server its address:
+
+  1. Start a tunnel, for example `cloudflared tunnel --url http://localhost:5081` or `ngrok http 5081`. It prints an `https://...` address.
+  2. In `.env` set `Meta__PublicBaseUrl=https://that-address` (no path, no trailing slash) and restart the API (`start-dev.cmd`).
+  3. Check it: open `https://that-address/api/health` in a browser. It should show `"api":"ok"`.
+
+  Free tunnel addresses usually change every time you start the tunnel, so repeat steps 2 and 3 whenever it does. The **Social accounts** page says whether the public picture address is set, and the Instagram card warns when it isn't.
+
+**Set up**
+
+1. Follow *Posting live to Facebook* steps 1 to 4 (the same app, switch and plan). Then link your Instagram professional account to the Page, and add the Instagram permissions to the app's login configuration if you use one.
+2. Start the tunnel and set `Meta__PublicBaseUrl` as above.
+3. Open **Social accounts** and click **Connect with Instagram** on the Instagram card. Facebook asks you to approve SocialSphere: **tick the Page your Instagram account is linked to** (and the Instagram account if it asks). You land back on SocialSphere: one Instagram account is connected straight away, several show a short list (by `@username` and Page). The card should say **Live publishing**. **Set up manually** is still there (the Instagram account ID plus a user token; the server swaps it for a long-lived Page token the same way).
+
+**How it works.** The server lists the Pages you shared together with the Instagram account linked to each, and keeps the one you pick. The Page's token is what Instagram's API accepts, so that is what is stored (encrypted), with the long-lived user token it came from. **Keeping it live** works exactly as described for Facebook (when you sign in, every few hours in the background, and **Verify connection**): if the Page token stops working, the server asks Meta for a new one using the kept user token and finds the same Instagram account again. If that Instagram account is no longer linked to any of your Pages, the card says so and you click **Reconnect with Instagram**. The 90-day limit on Meta's access to a person's data applies here too, and the card shows the date.
+
+**What goes out.** One picture and the caption (hook, caption, call to action and hashtags, as the preview shows), published in two steps: the server asks Instagram to prepare the post from the picture's address, then publishes it. The result links to the post, and the **Publish log** keeps the link.
+
+**The picture link.** For each live post the server makes a link like `https://your-tunnel/api/media/public/<ticket>/picture.jpg`. The ticket is signed by the server (with its own key, separate from the video play links), names **one picture of yours**, and stops working after 10 minutes (`Media__PublicLinkSeconds`). Nobody has to sign in to use it, so anyone who gets the link in those minutes can see that one picture, which is no more than Instagram is about to publish anyway. It can't open any other file, a video, or anything in your account, and a link for a video can't be used as a picture link. While a tunnel runs, **your whole API is reachable from the internet**. Everything else still needs a sign-in, but turn the tunnel off when you aren't posting, and set `Registration__Enabled=false` if you don't want strangers creating accounts through it.
+
+**Rules the server checks before anything is sent to Instagram** (the post stays a draft with the reason):
+
+| Rule | Why |
+|---|---|
+| The post needs a **picture** | Instagram can't publish a text-only post. Videos aren't built either |
+| The picture must be a **JPEG** | Instagram only accepts JPEG for feed pictures. PNG and WebP are refused with that reason (convert them first) |
+| Shape between **4:5 and 1.91:1** (square is fine) | Anything taller or wider is refused, and the message gives the picture's size so you can crop it |
+| At most **8 MB** | Instagram's limit |
+| `Meta__PublicBaseUrl` set to an **https** address | Instagram has to be able to download the picture |
+
+There is **no Instagram test post**: Instagram can't take a message without a picture, so check it by publishing a real post. Start with a throwaway account. If Instagram can't download the picture, the message says to check that the tunnel is running and that `Meta__PublicBaseUrl` is its current address, followed by Meta's own text.
 
 ## Simulated and demo data
 
@@ -445,20 +489,52 @@ git commit -m "SocialSphere AI: setup, schema, login, dashboard, content studio,
 
 `.gitignore` already excludes `.env`, secrets, `node_modules`, build output, `App_Data` (encryption keys), uploads and IDE folders. No remote repository is created.
 
+## The public website and customer-facing wording
+
+**The public website.** Visitors who aren't signed in see a dark, full-width marketing site (it fills every screen from a 320 px phone to a 4K or ultra-wide monitor, with no white areas). Signed-in people who open `/` go straight to the dashboard, and can still read the other pages. It lives in `frontend/src/app/features/site/` and has these pages, all inside one shared header and footer (`site.layout.*`):
+
+| Address | What it is |
+| --- | --- |
+| `/` | Home: a live "Try it right here" demo, email-first sign-up, a tour of real screenshots, how it works, feature tiles, Facebook and Instagram, plans, questions |
+| `/features` | Six feature sections with screenshots, plus the small things that save time |
+| `/how-it-works` | The four steps from idea to a post that goes out on time |
+| `/facebook-instagram` | What works with Facebook Pages and Instagram professional accounts, how connecting works, and an honest list of what isn't there yet |
+| `/pricing` | The live plans from `/api/plans`, a side-by-side table (cards on phones) and plan questions |
+| `/faq` | Searchable questions, filtered by topic |
+| `/privacy` | The privacy policy (`features/legal/`), with a contents list |
+
+How it works, in brief:
+
+- **The demo is an example, and says so.** `parts/demo.component.*` writes a sample post in the browser (`parts/demo.copy.ts`); it does not call the AI and nothing is saved. The note under it says the real app writes up to four ideas from your own brief. If the visitor schedules it and clicks *Create my free account*, a changed business name is carried to the form.
+- **Email-first sign-up.** The email box on the site hands the address to the sign-up page through a small in-memory service (`core/signup-seed.service.ts`), never the address bar or browser storage. `/register` also reads `?plan=` (Demo, Enterprise or Organization) as before.
+- **Screenshots** are in `frontend/public/site/` (WebP, 1440 and 2880 px wide). They show a made-up example business ("Maple & Bean Coffee"), and the analytics ones are the app's own labeled sample data. To refresh them, run the app with sample data and replace the files keeping the same names; the crops on the home page are set with `ratio`, `fx`, `fy` and `zoom` on each `<s-shot>`.
+- **Plans and prices are not written into the site.** Names, prices and limits come from `/api/plans` through `PlanStateService`, so changing them in the backend changes the site. If the list can't be loaded, the site shows a "Try again" message instead.
+- **Fills every screen.** Everything is sized in `rem`, and the root size grows with the screen (see `html.s-dark` in `site.base.scss`, which also looks at the height so an ultra-wide monitor doesn't get oversized text). The full menu shows from 1200 px; below that there is a menu button, and phones get a Start free bar after scrolling.
+- **Effects** (pointer spotlight, tilt, ripple, magnetic buttons, scroll reveal, parallax, the headline that swells towards the pointer, tabs with a wipe, animated questions) are directives in `site.directives.ts`. They are switched off or shown finished when the visitor's device asks for reduced motion.
+- **Wording.** Pages only claim what the app does today: stories are drafts (not posted), video can be added but is not posted live, Instagram posts need a picture, the analytics shown are sample data, and billing is in preview with nothing charged. "No card needed" and "sample data" lines should be revisited when billing and real analytics go live.
+- **Component styles budget.** `angular.json` allows component styles up to 12 kB (warning) and 24 kB (error), because the site's base styles and demo styles are larger than the old 8/16 kB limits.
+- The old single-page home (`features/landing/` and `public/landing/`) is no longer used and can be deleted.
+
+**Messages customers see are plain; the detail goes to the log.** Anything shown to a customer (cards, banners, toasts, error answers from the API) avoids setting names, tokens, "Graph API", "simulated", "demo writer" and similar. Facebook and Instagram errors are translated in one place (`MetaGraphClient.FriendlyError`) by Meta's error code, and OpenAI failures in `OpenAiClient`. The real reason, including Meta's own message and trace ID, is written to the API log as a warning, so whoever runs the server can still find it. The troubleshooting table below lists what the customer sees next to what to check.
+
+**Privacy policy.** A public privacy policy is at `/privacy` (`frontend/src/app/features/legal/`). It is part of the public website (linked from the footer, sign-in and sign-up) and is readable without signing in, so it can be given to Meta as the app's Privacy Policy URL (use the public address of your deployment plus `/privacy`). Before real customers use the service, set `contactEmail` in `privacy.page.ts` and have the wording checked for the places you operate in; change the `updated` date whenever the text changes.
+
+**Administrator-only detail** (the publishing settings panel on *Social accounts*, account IDs, token and permission lists, and the manual token form) is shown only in development builds (`ng serve`), collapsed under "Advanced" on each card. A production build (`ng build`) hides it.
+
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
 | `'ng' is not recognized` | Node is too old or packages are incomplete. Install Node 22.12+, then in `frontend`: `rmdir /s /q node_modules` and `npm install` |
 | `NETSDK1045 ... does not support targeting .NET 10` | The project targets `net8.0`. Pull the latest `SocialSphere.Api.csproj` |
-| Red banner: "PostgreSQL isn't reachable" | Start Docker Desktop, run `docker compose up -d`, and check `ConnectionStrings__Default` in `.env` matches `POSTGRES_*` |
-| Red banner: "No database connection string" | Create `.env` from `.env.example` and restart the API |
+| The top bar says "Having trouble connecting" and a banner says "SocialSphere is having trouble right now" | The API is running but can't reach PostgreSQL. Start Docker Desktop, run `docker compose up -d`, and check `ConnectionStrings__Default` in `.env` matches `POSTGRES_*`. The API log has the database's own message |
+| The same banner and the API log says "ConnectionStrings__Default is empty" | Create `.env` from `.env.example` and restart the API |
 | Port 5432 already in use | You already run PostgreSQL locally. Use it, or set `POSTGRES_PORT=5433` and `Port=5433` in the connection string |
-| Frontend shows "Backend unavailable" | Start the API. The frontend expects it on port 5081 (`frontend/proxy.conf.json`) |
-| Studio says "OpenAI could not be reached" or "rejected the API key" | The studio still works with demo content. Check `OpenAI__ApiKey` and your internet connection, then restart the API. The API log has the details (never the key) |
+| Banner says "We can't reach SocialSphere right now" | The API isn't running or isn't reachable. Start it. The frontend expects it on port 5081 (`frontend/proxy.conf.json`) |
+| Studio says "AI writing is unavailable right now" and shows sample content | The studio still works with the sample writer. The API log has a line starting "AI writing failed:" with the real reason (key rejected, no quota, wrong model, timeout). Check `OpenAI__ApiKey`, `OpenAI__Model` and your internet connection, then restart the API. The key itself is never logged |
 | `Could not resolve "chart.js"` when the frontend starts | Packages are out of date. In `frontend`, run `npm install` (`start-dev.cmd` does this on its own when `chart.js` is missing) |
 | Analytics says "The newest numbers are from ... days ago" | Sample analytics stop on the day they were created. Click **Reset demo data** on the dashboard |
-| Advisor says "Built-in analysis (no AI used)" | Expected without `OpenAI__ApiKey`. With a key, the blue note says why OpenAI was not used (no data, key rejected, no quota, timeout, advice that failed the checks) |
+| Advisor says "SocialSphere analysis (no AI used)" | Expected without `OpenAI__ApiKey`. With a key, the blue note says in plain words why the AI was not used (no data, unavailable, advice that failed the checks); the API log has the technical reason |
 | Upload says "That file is too large" | The limit is 8 MB (`Media__MaxBytes`, at most 10 MB). Resize the picture and try again |
 | Upload says "isn't a supported image" | Only JPEG, PNG and still WebP are accepted, judged by the file's contents. Re-save the picture in one of those formats |
 | Upload says you reached the upload limit | Delete unused pictures, or switch to a bigger plan on **Plan & usage** (or raise `Media__MaxFilesPerUser` if you set it). Unused uploads older than 24 hours are cleaned up automatically |
@@ -466,23 +542,30 @@ git commit -m "SocialSphere AI: setup, schema, login, dashboard, content studio,
 | Video upload says it is too large | The limit is the smaller of your plan's size (25 / 50 / 100 MB) and `Media__MaxVideoBytes` (default 100 MB, at most 200 MB). Compress or shorten the video. Behind IIS, its own request limit applies as well |
 | A video uploads but won't play in the preview | Browsers preview H.264 reliably. The warning under the video names the codec. Re-export as H.264, or ignore it if you only need the cover |
 | Video warning says the file isn't "web optimized" | Re-export with "fast start" or "web optimized" turned on. It is advice, not a block |
-| Story says "Demo content from the built-in writer" | Expected without `OpenAI__ApiKey`, or when OpenAI failed. The note says which. The AI chat then understands a short list of instructions and replies with examples to anything else |
+| Story says "Sample content from our writer" | Expected while AI writing is off (`OpenAI__ApiKey` not set) or when the AI failed. The note says which, and the API log has the reason. The AI chat then understands a short list of instructions and replies with examples to anything else |
 | Story page or save fails right after updating the code | Restart the API: it adds the `stories` table and `posts.VideoPath` column at startup |
 | A message says "Your Demo plan keeps up to ..." or "...upgrade to Enterprise" | A plan limit. Delete something, wait, or switch plan on **Plan & usage** (`/settings/plan`). Nothing is charged, and switching down never deletes your content |
-| Register page says "Sign-ups are turned off" | `Registration__Enabled=false` is set. Remove it (or set it to `true`) and restart the API |
-| Register says "Too many sign-up attempts from this network" | The per-IP limit (`Registration__MaxPerHourPerIp`, default 10 per hour) was reached. Wait an hour or raise it |
+| Register page says "New sign-ups are paused right now" | `Registration__Enabled=false` is set. Remove it (or set it to `true`) and restart the API |
+| Register says "Too many accounts have been created from this network recently" | The per-IP limit (`Registration__MaxPerHourPerIp`, default 10 per hour) was reached. Wait an hour or raise it |
 | A user's plan shows as Demo after updating the app | Expected for accounts created before plans existed, except the seeded demo account, which becomes Organization. Change it on **Plan & usage** |
 | Scheduling says a time "doesn't exist" or "happens twice" | That wall-clock time falls in a daylight-saving change in the chosen zone. Pick a time outside the changeover hour |
 | Calendar shows "Time has passed" on a scheduled post | The publisher sends posts within about 30 seconds of their time, so this means it is retrying after an error, was more than 12 hours late (the API was off), or `Publishing__BackgroundEnabled=false`. Check the Publish log, then **Publish now** or reschedule |
-| **Publish now** says it will be simulated | It says why: demo-writer text (tick "I've read this text and want it posted live" to send it live), the Demo plan, an account that isn't verified, or `Meta__LivePublishingEnabled=false` |
-| Facebook says the token or permission is wrong | The Meta message is shown as is. Check the token has `pages_manage_posts`, belongs to that Page, and hasn't been revoked. Then **Verify connection** again |
-| The Facebook card says the token "expired or was revoked" | Meta says the saved token is dead and the server had no user token to make a new one from (or that one is dead too). Click **Reconnect with Facebook** on the card. Also check `Meta__AppId` and `Meta__AppSecret` are set: without them a token can't be renewed |
-| **Connect with Facebook** is greyed out | `Meta__AppId` and `Meta__AppSecret` aren't set in `.env` (or the API wasn't restarted after setting them) |
+| **Publish now** says it will be a practice publish | It says why: sample text (tick "I've read this text and want it posted live" to send it live), the Demo plan, an account that isn't connected or needs attention, or `Meta__LivePublishingEnabled=false` |
+| A post says "SocialSphere doesn't have permission to do that on Facebook" | Meta refused the request. The API log has Meta's own error code and message on a line starting "Meta answered". Usually the token lacks `pages_manage_posts`, belongs to another Page or was revoked. Click **Reconnect with Facebook** and keep every permission on |
+| The Facebook card says "Your connection to Facebook has ended" | Meta says the saved token is dead and the server had no user token to make a new one from (or that one is dead too). Click **Reconnect with Facebook** on the card. Also check `Meta__AppId` and `Meta__AppSecret` are set: without them a token can't be renewed |
+| The card says "Connecting Facebook isn't available right now" and the button is greyed out | `Meta__AppId` and `Meta__AppSecret` aren't set in `.env` (or the API wasn't restarted after setting them). The API log names the missing settings |
 | Facebook shows a "URL Blocked" or "redirect URI isn't whitelisted" page | The callback address isn't in the Meta app's Valid OAuth Redirect URIs, or differs in any character. Add `Meta__AppUrl` + `/api/accounts/facebook/connect/callback` exactly (or your `Meta__OAuthRedirectUri`), and check Client OAuth Login and Web OAuth Login are on |
 | Back on SocialSphere a message says it couldn't finish the Facebook login | The API log has the reason on a line starting "Connect with Facebook failed while": usually a wrong `Meta__AppSecret`, a return address that differs from the one in Meta, or Meta not reachable |
 | "Facebook didn't share any Page with SocialSphere" | At Facebook's approval screen no Page was ticked, or the Facebook account doesn't manage a Page. Click **Connect with Facebook** again and tick the Page |
-| The Facebook card says a token "can't be renewed automatically" | `Meta__AppId` and `Meta__AppSecret` aren't set in `.env`. Add them, restart the API and click **Reconnect with Facebook** |
+| The Facebook card says the connection "can't renew itself right now" | `Meta__AppId` and `Meta__AppSecret` aren't set in `.env`. Add them, restart the API and click **Reconnect with Facebook** |
+| The Instagram card says "Connecting Instagram isn't available right now" | Same as Facebook: `Meta__AppId` and `Meta__AppSecret` aren't set in `.env` (or the API wasn't restarted after setting them) |
+| "We couldn't find an Instagram account linked to the Page you chose" | Facebook shared your Page, but no Instagram account came back with it. Check, in this order: (1) at Facebook's approval screen you ticked the Page the Instagram account is linked to; (2) the Instagram account is a **professional** account (Settings, Account type) and is linked to that Page (Page settings, Linked accounts); (3) the Facebook account you log in with can perform tasks on that Page (Meta requires this for the Instagram account connected to it); (4) if the app uses Facebook Login for Business, its configuration includes the Instagram permissions and the Instagram account as an asset. The API log has a line saying which Pages Facebook shared (names and IDs, no tokens). To see exactly what Meta returns, open Graph API Explorer, pick your app and the same login, and call `me/accounts?fields=id,name,instagram_business_account`: if `instagram_business_account` is missing for the Page there, the problem is on Meta's side of the link, not in SocialSphere |
+| "Some permissions were left out, so SocialSphere can't post to Instagram yet" | The login didn't grant `instagram_basic` or `pages_read_engagement`. Untick nothing at Facebook's screen. If the app uses Facebook Login for Business, add the four Instagram permissions to the configuration in `Meta__LoginConfigId` |
+| The Instagram card or a post says "Live Instagram posting isn't available right now" | Instagram downloads pictures from the internet and `Meta__PublicBaseUrl` isn't set (or isn't an https address). Start a tunnel to port 5081, set `Meta__PublicBaseUrl` to its https address in `.env` and restart the API (see *Posting live to Instagram*). The API log says so too |
+| Instagram says "couldn't load the picture for this post" | The tunnel isn't running, or `Meta__PublicBaseUrl` isn't its current address (free tunnels change address on every start). The API log has a line saying so. Open `Meta__PublicBaseUrl` + `/api/health` in a browser to check, fix `.env` and restart the API |
+| Instagram says it needs a JPEG, or the picture is too tall or wide | Live Instagram posts take JPEG pictures between 4:5 and 1.91:1. Convert or crop the picture, upload it again and save the post |
+| The Instagram card says "isn't linked to a Facebook Page you manage any more" | The Instagram account was unlinked from the Page, or the Page wasn't ticked at login. Link it again in Instagram, then click **Reconnect with Instagram** and tick the Page |
 | **Publish now** is greyed out | Save your changes first. For Instagram, add a picture |
-| Login page says "demo account hasn't been created" | The API couldn't reach PostgreSQL at startup, so nothing was seeded. Fix the connection, then restart the API (or run it with `--reset-db`) |
+| Login page says "The demo account isn't ready yet" | The API couldn't reach PostgreSQL at startup, so nothing was seeded. Fix the connection, then restart the API (or run it with `--reset-db`) |
 | "Your sign-in is no longer valid" after restarting | `Jwt__SigningKey` isn't set, so the API used a temporary key. Set it in `.env` to keep logins across restarts. It also appears after `--reset-db` if a different user was signed in |
-| Stored Meta tokens "can't be decrypted" | Encryption keys are per machine (`App_Data/keys`). Re-enter the token |
+| A card says the connection "needs to be set up again" | Encryption keys are per machine (`App_Data/keys`), so a token saved on another machine can't be read. Click **Reconnect** |

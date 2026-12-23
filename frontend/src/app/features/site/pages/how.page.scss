@@ -1,0 +1,27 @@
+:host { display: block; }
+.flow { position: relative; display: grid; gap: clamp(3rem, 7vw, 8rem); padding-bottom: clamp(3rem, 6vw, 7rem); }
+.spine { position: absolute; left: 1.4rem; top: 1.4rem; bottom: 4rem; width: 2px; margin-left: -1px; background: var(--line); }
+.spine b { position: absolute; inset: 0; background: var(--grad); transform-origin: 50% 0; transform: scaleY(var(--p, 0)); }
+.stp { position: relative; display: grid; grid-template-columns: 2.8rem minmax(0, 1fr); column-gap: 1.2rem; row-gap: 1.8rem; }
+.dot { position: relative; z-index: 1; display: grid; place-content: center; width: 2.8rem; height: 2.8rem; border: 2px solid var(--line-2); border-radius: 50%; background: #0a0516; font-size: 1.1rem; font-weight: 760; }
+.dot i { position: absolute; inset: -2px; border-radius: 50%; background: var(--grad-ui); opacity: clamp(0, calc((var(--p, 0) - var(--t, 0)) * 10), 1); }
+.dot b { position: relative; font-weight: 760; }
+.stxt { display: grid; gap: 1.1rem; align-content: start; justify-items: start; min-width: 0; }
+.sh { font-size: clamp(1.9rem, 1rem + 2.8vw, 3.8rem); }
+.spic { grid-column: 2; min-width: 0; }
+@media (min-width: 64rem) {
+  .stp { grid-template-columns: 2.8rem minmax(0, 0.8fr) minmax(0, 1.2fr); column-gap: clamp(1.5rem, 3vw, 4rem); align-items: center; }
+  .spic { grid-column: auto; }
+}
+
+.chain { position: relative; display: grid; gap: clamp(0.8rem, 1.4vw, 1.4rem); grid-template-columns: 1fr; }
+@media (min-width: 40rem) { .chain { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 80rem) { .chain { grid-template-columns: repeat(4, 1fr); } }
+.link { position: relative; display: grid; gap: 0.7rem; align-content: start; padding: 1.6rem; transition: transform 0.35s var(--ease), border-color 0.3s; }
+.link:hover { transform: translateY(-0.35rem); border-color: var(--line-2); }
+.link p { margin: 0; color: var(--muted); }
+.ci { color: #ff8fb8; font-size: 2rem; }
+@media (min-width: 80rem) {
+  .link:not(:last-child)::after { content: ''; position: absolute; top: 2.4rem; right: calc(-1 * clamp(0.8rem, 1.4vw, 1.4rem)); width: clamp(0.8rem, 1.4vw, 1.4rem); height: 2px; background: var(--grad); }
+}
+.note { margin: 1.6rem 0 0; max-width: 46rem; }

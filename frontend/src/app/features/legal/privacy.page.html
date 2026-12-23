@@ -1,0 +1,173 @@
+<section class="s-wide s-phero">
+  <h1 class="s-h1">Privacy policy</h1>
+  <p class="meta">Last updated {{ updated }}</p>
+</section>
+
+<div class="s-wide layout">
+  <nav class="toc" aria-label="On this page">
+    <a href="#short" [class.on]="current() === 'short'" (click)="go($event, 'short')">In short</a>
+    <a href="#collect" [class.on]="current() === 'collect'" (click)="go($event, 'collect')">What we collect</a>
+    <a href="#use" [class.on]="current() === 'use'" (click)="go($event, 'use')">How we use it</a>
+    <a href="#share" [class.on]="current() === 'share'" (click)="go($event, 'share')">Who we share it with</a>
+    <a href="#meta" [class.on]="current() === 'meta'" (click)="go($event, 'meta')">Your Facebook and Instagram connection</a>
+    <a href="#keep" [class.on]="current() === 'keep'" (click)="go($event, 'keep')">How long we keep it</a>
+    <a href="#choices" [class.on]="current() === 'choices'" (click)="go($event, 'choices')">Your choices</a>
+    <a href="#security" [class.on]="current() === 'security'" (click)="go($event, 'security')">Keeping it safe</a>
+    <a href="#storage" [class.on]="current() === 'storage'" (click)="go($event, 'storage')">Cookies and browser storage</a>
+    <a href="#children" [class.on]="current() === 'children'" (click)="go($event, 'children')">Children</a>
+    <a href="#changes" [class.on]="current() === 'changes'" (click)="go($event, 'changes')">Changes to this policy</a>
+    <a href="#contact" [class.on]="current() === 'contact'" (click)="go($event, 'contact')">Contact us</a>
+  </nav>
+
+  <article class="doc">
+    <p class="lede">
+      {{ appName }} helps you write, preview and schedule posts for Facebook and Instagram. This page explains what
+      information we keep to do that, who it is shared with, and the choices you have.
+    </p>
+
+    <section aria-labelledby="short">
+      <h2 id="short">In short</h2>
+      <ul>
+        <li>We keep what you give us (your account details) and what you make in SocialSphere (posts, pictures, stories and schedules).</li>
+        <li>We never see your Facebook or Instagram password. You connect with Facebook’s own login screen, and you can disconnect at any time.</li>
+        <li>We don’t sell your information and we don’t show advertising.</li>
+        <li>We share information only with the services needed to run SocialSphere, listed below.</li>
+        <li>You can delete your posts, pictures and connections yourself, and ask us to delete your whole account.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="collect">
+      <h2 id="collect">What we collect</h2>
+      <h3>Your account</h3>
+      <p>
+        Your name, email address, business or organization name, time zone and the plan you chose. Your password is never
+        stored as you typed it. We keep only a scrambled (hashed) version that can’t be turned back into your password.
+      </p>
+      <h3>What you create</h3>
+      <p>
+        Campaigns, posts (text, hashtags, links), stories, the times you schedule them for, and a history of what was
+        published or practised. Pictures and videos you upload are stored so they can be previewed and posted.
+      </p>
+      <h3>Your connected accounts</h3>
+      <p>
+        When you connect Facebook or Instagram we keep the name and ID of the Page or Instagram account you chose, the
+        permissions you granted, and an access key that lets SocialSphere post on your behalf. The access key is stored
+        encrypted and is never sent back to your browser.
+      </p>
+      <h3>Technical information</h3>
+      <p>
+        Limited technical details such as the time of a request, your browser type and network address, so we can keep the
+        service secure, limit abuse and fix problems.
+      </p>
+      <h3>What we don’t collect</h3>
+      <p>
+        Billing is in preview and no card or payment details are collected. We don’t ask for your Facebook or Instagram
+        password.
+      </p>
+    </section>
+
+    <section aria-labelledby="use">
+      <h2 id="use">How we use it</h2>
+      <ul>
+        <li>To run SocialSphere: show your posts and calendar, keep you signed in and apply your plan’s limits.</li>
+        <li>To publish the posts you ask us to publish, immediately or at the time you scheduled, to the accounts you connected.</li>
+        <li>To keep your connection working, for example by checking that it is still valid when you sign in.</li>
+        <li>To write suggestions when you use the AI tools.</li>
+        <li>To protect the service and to contact you about your account when we need to.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="share">
+      <h2 id="share">Who we share it with</h2>
+      <h3>Facebook and Instagram (Meta)</h3>
+      <p>
+        When you connect an account and when you publish, we exchange information with Meta: we receive the details of the
+        Pages and Instagram accounts you choose to share, and we send the posts you publish. Meta’s own privacy policy
+        applies to what it does with that information.
+      </p>
+      <h3>The AI writing provider</h3>
+      <p>
+        When AI writing is switched on, the text you type into the AI tools (such as your topic, audience, tone, goal and
+        call to action) and any text you ask it to rewrite is sent to an AI provider, currently OpenAI, so it can write the
+        suggestion. We don’t send your email address, password, connected-account details or the rest of your posts.
+      </p>
+      <h3>Hosting and technical services</h3>
+      <p>
+        Companies that host and operate the servers and database SocialSphere runs on handle your information on our
+        behalf and only for that purpose.
+      </p>
+      <h3>When the law requires it</h3>
+      <p>We may disclose information if the law requires it or to protect people’s safety or our rights.</p>
+    </section>
+
+    <section aria-labelledby="meta">
+      <h2 id="meta">Your Facebook and Instagram connection</h2>
+      <p>
+        You choose which Page or Instagram account to connect, and you approve the permissions on Facebook’s own screen.
+        We use that access only to publish what you ask us to publish and to check that the connection still works. Click
+        <strong>Disconnect</strong> on the Social accounts page and the saved access key is removed straight away. You can
+        also remove SocialSphere from the business integrations or apps list in your Facebook settings, which ends its access
+        on Meta’s side.
+      </p>
+    </section>
+
+    <section aria-labelledby="keep">
+      <h2 id="keep">How long we keep it</h2>
+      <p>
+        We keep your account and what you created until you delete it or ask us to delete your account. Pictures and videos
+        you upload but never use in a post are cleared automatically after about a day. Deleting a post, story or picture
+        removes it from SocialSphere. Copies already published on Facebook or Instagram stay there until you delete them
+        on those services.
+      </p>
+    </section>
+
+    <section aria-labelledby="choices">
+      <h2 id="choices">Your choices</h2>
+      <ul>
+        <li>Change or delete your posts, stories, pictures and campaigns whenever you like.</li>
+        <li>Disconnect Facebook or Instagram at any time.</li>
+        <li>Ask us for a copy of the information we hold about you, to correct it, or to delete your account and everything in it.</li>
+        <li>Depending on where you live, you may have further rights over your information, such as objecting to certain uses or complaining to your data protection authority.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="security">
+      <h2 id="security">Keeping it safe</h2>
+      <p>
+        Passwords are stored hashed, connection keys are stored encrypted, and you sign in with a time-limited session. No
+        system is perfectly secure, so we also ask you to use a strong password and to tell us promptly if you think someone
+        else has access to your account.
+      </p>
+    </section>
+
+    <section aria-labelledby="storage">
+      <h2 id="storage">Cookies and browser storage</h2>
+      <p>
+        SocialSphere keeps your sign-in session in your browser’s storage so a page refresh doesn’t sign you out. It
+        doesn’t use advertising or tracking cookies.
+      </p>
+    </section>
+
+    <section aria-labelledby="children">
+      <h2 id="children">Children</h2>
+      <p>SocialSphere is made for businesses and organizations, and isn’t meant for children.</p>
+    </section>
+
+    <section aria-labelledby="changes">
+      <h2 id="changes">Changes to this policy</h2>
+      <p>
+        If we change this policy we will update the date at the top of this page and, for important changes, tell you in
+        SocialSphere or by email.
+      </p>
+    </section>
+
+    <section aria-labelledby="contact">
+      <h2 id="contact">Contact us</h2>
+      @if (contactEmail) {
+        <p>Questions, or a request about your information? Email <a [href]="'mailto:' + contactEmail">{{ contactEmail }}</a>.</p>
+      } @else {
+        <p>For questions or requests about your information, contact the team that runs this SocialSphere service.</p>
+      }
+    </section>
+  </article>
+</div>

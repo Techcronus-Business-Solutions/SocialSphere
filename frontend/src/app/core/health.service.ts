@@ -21,10 +21,10 @@ export class HealthService {
 
   readonly dbConnected = computed(() => this.status()?.database.connected ?? false);
   readonly problem = computed<string | null>(() => {
-    if (this.apiReachable() === false) return 'The SocialSphere API isn’t reachable. Start the backend (dotnet run) and retry.';
+    if (this.apiReachable() === false) return 'We can’t reach SocialSphere right now. Check your internet connection, then try again.';
     const db = this.status()?.database;
-    if (db && !db.configured) return 'No database connection string. Copy .env.example to .env and restart the API.';
-    if (db && !db.connected) return `PostgreSQL isn’t reachable. Start it with “docker compose up -d”. ${db.error ?? ''}`.trim();
+    // The reason (missing settings, database down) is for whoever runs the service: it is in the server log, not on screen.
+    if (db && (!db.configured || !db.connected)) return 'SocialSphere is having trouble right now. Please try again in a few minutes.';
     return null;
   });
 

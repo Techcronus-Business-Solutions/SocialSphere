@@ -45,7 +45,7 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
         var result = new VerificationResult { CheckedAt = DateTimeOffset.UtcNow };
 
         var fields = platform == SocialPlatform.Instagram ? "id,username,name" : "id,name";
-        var lookup = await GetAsync($"{Uri.EscapeDataString(accountId)}?fields={fields}", token, ct);
+        var lookup = await GetAsync($"{Uri.EscapeDataString(accountId)}?fields={fields}", token, ct, platform.ToString());
         if (!lookup.Ok)
         {
             result.State = VerificationState.Failed;
@@ -124,7 +124,8 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
                 if (valid.ValueKind == JsonValueKind.True) return new TokenCheck(TokenState.Valid, type, ends, dataEnds, null);
 
                 var why = data.TryGetProperty("error", out var e) && e.TryGetProperty("message", out var m) ? m.GetString() : null;
-                return new TokenCheck(TokenState.Invalid, type, ends, dataEnds, why ?? "Meta says this token is no longer valid.");
+                if (why is not null) logger.LogInformation("Meta says a saved token is no longer valid: {Reason}", why);
+                return new TokenCheck(TokenState.Invalid, type, ends, dataEnds, "Your connection to Facebook has ended. Open Social accounts and choose Reconnect.");
             }
             // debug_token itself failed (wrong app secret, say). Fall through and ask Meta about the token directly.
         }
@@ -134,10 +135,14 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
         return new TokenCheck(me.Unreachable || !IsTokenError(me) ? TokenState.Unknown : TokenState.Invalid, null, null, null, me.Error);
     }
 
-    /// <summary>A Facebook Page the person manages and shared with the app, with the Page token Meta gave for it.</summary>
-    public sealed record FacebookPage(string Id, string Name, string Token);
+    /// <summary>
+    /// A Facebook Page the person manages and shared with the app, with the Page token Meta gave for it. When the Page has
+    /// an Instagram professional account linked to it (and Instagram was asked for), that account's ID and username too.
+    /// </summary>
+    public sealed record FacebookPage(string Id, string Name, string Token, string? InstagramId = null, string? InstagramUsername = null);
 
-    public sealed record PagesResult(bool Ok, IReadOnlyList<FacebookPage> Pages, string? Error, bool Unreachable);
+    /// <param name="PermissionDenied">True when Meta refused because the login didn't include a permission the request needed.</param>
+    public sealed record PagesResult(bool Ok, IReadOnlyList<FacebookPage> Pages, string? Error, bool Unreachable, bool PermissionDenied = false);
 
     /// <summary>
     /// Step two of "Connect with Facebook": swaps the one-time code Facebook sent back for a user token. Meta checks the
@@ -146,7 +151,7 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
     public async Task<TokenResult> ExchangeCodeAsync(string code, string redirectUri, CancellationToken ct)
     {
         if (!_o.HasAppCredentials)
-            return new TokenResult(false, null, "The server has no Meta app ID and secret (Meta__AppId, Meta__AppSecret).", false);
+            return new TokenResult(false, null, "Connecting to Facebook isn't available right now. Please try again later.", false);
 
         var url = Url("oauth/access_token") +
                   "?client_id=" + Uri.EscapeDataString(_o.AppId!) +
@@ -157,17 +162,22 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
         if (!res.Ok) return new TokenResult(false, null, res.Error, res.Unreachable);
         return res.Body!.Value.TryGetProperty("access_token", out var t) && t.GetString() is { Length: > 0 } token
             ? new TokenResult(true, token, null, false)
-            : new TokenResult(false, null, "Meta didn't return an access token for that login.", false);
+            : new TokenResult(false, null, "Facebook didn't finish the login. Please try again.", false);
     }
 
     /// <summary>
     /// The Pages the person manages and allowed the app to use, each with its Page token. Made with a long-lived user token,
-    /// these Page tokens don't expire. Only the first 100 Pages are read.
+    /// these Page tokens don't expire. Only the first 100 Pages are read. With <paramref name="includeInstagram"/> each Page
+    /// also reports the Instagram professional account linked to it; that needs the instagram_basic permission, so it is
+    /// asked for only when Instagram is being connected and never when Facebook is. Meta sometimes leaves the Instagram
+    /// account out of the list even though it is linked, so a Page that came back without one is asked about directly
+    /// (the Page's own lookup, as Meta's Instagram documentation describes) before it is written off.
     /// </summary>
-    public async Task<PagesResult> ListPagesAsync(string userToken, CancellationToken ct)
+    public async Task<PagesResult> ListPagesAsync(string userToken, CancellationToken ct, bool includeInstagram = false)
     {
-        var res = await GetAsync("me/accounts?fields=id,name,access_token&limit=100", userToken, ct);
-        if (!res.Ok) return new PagesResult(false, [], res.Error, res.Unreachable);
+        var fields = includeInstagram ? "id,name,access_token,instagram_business_account{id,username}" : "id,name,access_token";
+        var res = await GetAsync($"me/accounts?fields={fields}&limit=100", userToken, ct);
+        if (!res.Ok) return new PagesResult(false, [], res.Error, res.Unreachable, IsPermissionError(res));
 
         var pages = new List<FacebookPage>();
         if (res.Body!.Value.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
@@ -178,17 +188,47 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
                 var token = p.TryGetProperty("access_token", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
                 if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(token)) continue;
                 var name = p.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(n.GetString()) ? n.GetString()! : id;
-                pages.Add(new FacebookPage(id, name, token));
+
+                string? igId = null, igName = null;
+                if (includeInstagram && p.TryGetProperty("instagram_business_account", out var ig) && ig.ValueKind == JsonValueKind.Object)
+                {
+                    igId = ig.TryGetProperty("id", out var gi) && gi.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(gi.GetString()) ? gi.GetString() : null;
+                    igName = ig.TryGetProperty("username", out var gu) && gu.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(gu.GetString()) ? gu.GetString() : null;
+                }
+                pages.Add(new FacebookPage(id, name, token, igId, igName));
+            }
+        }
+
+        if (includeInstagram)
+        {
+            for (var i = 0; i < pages.Count && i < MaxPageLookups; i++)
+            {
+                if (pages[i].InstagramId is not null) continue;
+                var (igId, igName) = await GetPageInstagramAsync(pages[i].Id, userToken, ct);
+                if (igId is not null) pages[i] = pages[i] with { InstagramId = igId, InstagramUsername = igName };
             }
         }
         return new PagesResult(true, pages, null, false);
+    }
+
+    private const int MaxPageLookups = 25;
+
+    /// <summary>The Instagram professional account linked to one Page, asked of the Page itself. (null, null) when there is none or Meta says no.</summary>
+    private async Task<(string? Id, string? Username)> GetPageInstagramAsync(string pageId, string userToken, CancellationToken ct)
+    {
+        var res = await GetAsync($"{Uri.EscapeDataString(pageId)}?fields=instagram_business_account{{id,username}}", userToken, ct);
+        if (!res.Ok || res.Body is not { } body || !body.TryGetProperty("instagram_business_account", out var ig) || ig.ValueKind != JsonValueKind.Object)
+            return (null, null);
+        var id = ig.TryGetProperty("id", out var gi) && gi.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(gi.GetString()) ? gi.GetString() : null;
+        var name = ig.TryGetProperty("username", out var gu) && gu.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(gu.GetString()) ? gu.GetString() : null;
+        return (id, name);
     }
 
     /// <summary>Swaps a user token (short or long-lived) for a long-lived one, about 60 days. Needs the app ID and secret.</summary>
     public async Task<TokenResult> ExchangeForLongLivedAsync(string userToken, CancellationToken ct)
     {
         if (!_o.HasAppCredentials)
-            return new TokenResult(false, null, "The server has no Meta app ID and secret (Meta__AppId, Meta__AppSecret), so the token can't be renewed.", false);
+            return new TokenResult(false, null, "This connection can't be renewed automatically right now. Please reconnect when asked.", false);
 
         // Meta wants the app secret and the token as query parameters on this call. HttpClient request logging is turned
         // down in Program.cs, so the address is never written to a log.
@@ -200,7 +240,7 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
         if (!res.Ok) return new TokenResult(false, null, res.Error, res.Unreachable);
         return res.Body!.Value.TryGetProperty("access_token", out var t) && t.GetString() is { Length: > 0 } token
             ? new TokenResult(true, token, null, false)
-            : new TokenResult(false, null, "Meta didn't return a long-lived token.", false);
+            : new TokenResult(false, null, "Facebook didn't renew the connection. Please reconnect.", false);
     }
 
     /// <summary>
@@ -214,8 +254,13 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
         return res.Body!.Value.TryGetProperty("access_token", out var t) && t.GetString() is { Length: > 0 } token
             ? new TokenResult(true, token, null, false)
             : new TokenResult(false, null,
-                "Meta didn't give a Page token for that Page. The person who made the token must manage the Page and allow pages_show_list and pages_manage_posts.", false);
+                "Facebook didn't give SocialSphere access to that Page. Make sure you manage the Page, then reconnect and keep every permission switched on.", false);
     }
+
+    /// <summary>Meta's error code 10, and the 200s, mean the login didn't grant a permission the call needs.</summary>
+    private static bool IsPermissionError(GraphResult r) =>
+        r.Body is { } b && b.TryGetProperty("error", out var e) && e.TryGetProperty("code", out var c) &&
+        c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var code) && (code == 10 || code is >= 200 and <= 299);
 
     /// <summary>Meta's error code 190 means the token itself is expired, revoked or malformed.</summary>
     private static bool IsTokenError(GraphResult r) =>
@@ -254,7 +299,7 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
         try { stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return new GraphResult(false, null, "The picture couldn't be read from disk. Upload it again in the composer.");
+            return new GraphResult(false, null, "We couldn't read the picture. Please upload it again in the composer.");
         }
 
         var file = new StreamContent(stream);
@@ -277,23 +322,74 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
     {
         var id = Uri.EscapeDataString(igUserId);
         var container = await PostFormAsync($"{id}/media",
-            token, new Dictionary<string, string> { ["image_url"] = imageUrl, ["caption"] = caption }, ct);
-        if (!container.Ok) return container;
+            token, new Dictionary<string, string> { ["image_url"] = imageUrl, ["caption"] = caption }, ct, "Instagram");
+        if (!container.Ok) return WithDownloadHint(container);
 
         var creationId = container.Body!.Value.GetProperty("id").GetString()!;
 
         // Image containers are usually ready immediately; poll briefly just in case.
         for (var i = 0; i < 5; i++)
         {
-            var status = await GetAsync($"{Uri.EscapeDataString(creationId)}?fields=status_code", token, ct);
+            var status = await GetAsync($"{Uri.EscapeDataString(creationId)}?fields=status_code", token, ct, "Instagram");
             var code = status.Ok && status.Body!.Value.TryGetProperty("status_code", out var sc) ? sc.GetString() : null;
             if (code is "FINISHED" or null) break;
-            if (code is "ERROR" or "EXPIRED") return new GraphResult(false, null, $"Instagram could not process the image (status {code}).");
+            if (code is "ERROR" or "EXPIRED")
+            {
+                logger.LogWarning("Instagram could not process the picture (container status {Status}).", code);
+                return new GraphResult(false, null, "Instagram couldn't process this picture. Try a different JPEG picture.");
+            }
             await Task.Delay(TimeSpan.FromSeconds(2), ct);
         }
 
         return await PostFormAsync($"{id}/media_publish",
-            token, new Dictionary<string, string> { ["creation_id"] = creationId }, ct);
+            token, new Dictionary<string, string> { ["creation_id"] = creationId }, ct, "Instagram");
+    }
+
+    /// <summary>The web address of a published Instagram post, or null if Meta doesn't give one. Never fails the publish.</summary>
+    public async Task<string?> GetInstagramPermalinkAsync(string mediaId, string token, CancellationToken ct)
+    {
+        var res = await GetAsync($"{Uri.EscapeDataString(mediaId)}?fields=permalink", token, ct);
+        return res.Ok && res.Body!.Value.TryGetProperty("permalink", out var p) && p.ValueKind == JsonValueKind.String &&
+               Uri.TryCreate(p.GetString(), UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps
+            ? u.AbsoluteUri
+            : null;
+    }
+
+    /// <summary>
+    /// Meta answers with error code 9004 (and subcodes 2207052 or 2207003) when Instagram couldn't download the picture
+    /// from the address it was given. That is nearly always a tunnel that stopped or a Meta__PublicBaseUrl that's out of
+    /// date. The customer gets a plain sentence (see FriendlyError); the person running the server gets the cause here.
+    /// </summary>
+    private GraphResult WithDownloadHint(GraphResult r)
+    {
+        if (r.Body is not { } b || !b.TryGetProperty("error", out var e)) return r;
+        var code = e.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var ci) ? ci : 0;
+        var sub = e.TryGetProperty("error_subcode", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetInt32(out var si) ? si : 0;
+        if (code != 9004 && sub is not (2207052 or 2207003)) return r;
+        logger.LogWarning("Instagram couldn't download the picture from SocialSphere's public address. Check that the tunnel is running and that Meta__PublicBaseUrl is its current address.");
+        return r;
+    }
+
+    /// <summary>What a customer is told when Meta refuses a request: a plain sentence and, where there is one, the next step.</summary>
+    private static string FriendlyError(string platform, bool isPost, int httpStatus, int code, int sub)
+    {
+        if (code == 190)
+            return $"Your connection to {platform} has ended. Open Social accounts and choose Reconnect.";
+        if (code == 10 || code is >= 200 and <= 299)
+            return $"SocialSphere doesn't have permission to do that on {platform}. Open Social accounts, choose Reconnect and keep every permission switched on.";
+        if (code is 4 or 17 or 32 or 613 || code is >= 80000 and <= 80099)
+            return $"{platform} is limiting how fast posts can be sent. Please wait a few minutes and try again.";
+        if (code == 368)
+            return $"{platform} has temporarily blocked posting from this account. Please try again later.";
+        if (code == 9004 || sub is 2207052 or 2207003)
+            return "Instagram couldn't load the picture for this post. Please try again in a few minutes.";
+        if (httpStatus >= 500 || code is 1 or 2)
+            return $"{platform} is having trouble right now. Please try again in a few minutes.";
+        if (code == 100)
+            return isPost
+                ? $"{platform} didn't accept this post. Check the text, picture and link, then try again."
+                : $"We couldn't find that account on {platform}. Try reconnecting it.";
+        return $"{platform} couldn't complete that request. Please try again in a few minutes.";
     }
 
     private static string AppendLink(string message, string? link) =>
@@ -307,18 +403,18 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
         return url;
     }
 
-    private Task<GraphResult> GetAsync(string path, string token, CancellationToken ct)
+    private Task<GraphResult> GetAsync(string path, string token, CancellationToken ct, string platform = "Facebook")
     {
         var req = new HttpRequestMessage(HttpMethod.Get, WithProof(Url(path), token));
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return SendAsync(req, ct);
+        return SendAsync(req, ct, null, platform);
     }
 
-    private Task<GraphResult> PostFormAsync(string path, string token, Dictionary<string, string> form, CancellationToken ct)
+    private Task<GraphResult> PostFormAsync(string path, string token, Dictionary<string, string> form, CancellationToken ct, string platform = "Facebook")
     {
         var req = new HttpRequestMessage(HttpMethod.Post, WithProof(Url(path), token)) { Content = new FormUrlEncodedContent(form) };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return SendAsync(req, ct);
+        return SendAsync(req, ct, null, platform);
     }
 
     /// <summary>Adds appsecret_proof (an HMAC, not a secret) when the app secret is configured.</summary>
@@ -329,7 +425,7 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
         return url + (url.Contains('?') ? "&" : "?") + "appsecret_proof=" + proof;
     }
 
-    private async Task<GraphResult> SendAsync(HttpRequestMessage req, CancellationToken ct, TimeSpan? timeout = null)
+    private async Task<GraphResult> SendAsync(HttpRequestMessage req, CancellationToken ct, TimeSpan? timeout = null, string platform = "Facebook")
     {
         // The HttpClient has no overall timeout (see Program.cs); every request is limited here instead.
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -345,16 +441,25 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
 
                 if (resp.IsSuccessStatusCode && json is not null) return new GraphResult(true, json, null);
 
-                var msg = json is { } j && j.TryGetProperty("error", out var e) && e.TryGetProperty("message", out var m)
-                    ? m.GetString()
-                    : $"HTTP {(int)resp.StatusCode}";
-                return new GraphResult(false, json, $"Meta rejected the request: {msg}");
+                // Meta's own words, code and trace ID go to the log for whoever runs the server. The customer gets a plain sentence.
+                int code = 0, sub = 0;
+                string? msg = null, trace = null;
+                if (json is { } j && j.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.Object)
+                {
+                    if (e.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.Number) c.TryGetInt32(out code);
+                    if (e.TryGetProperty("error_subcode", out var s) && s.ValueKind == JsonValueKind.Number) s.TryGetInt32(out sub);
+                    if (e.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String) msg = m.GetString();
+                    if (e.TryGetProperty("fbtrace_id", out var t) && t.ValueKind == JsonValueKind.String) trace = t.GetString();
+                }
+                logger.LogWarning("Meta answered {Method} with HTTP {Status}: code {Code}, subcode {Subcode}, trace {Trace}: {Message}",
+                    req.Method, (int)resp.StatusCode, code, sub, trace, msg ?? "(no message)");
+                return new GraphResult(false, json, FriendlyError(platform, req.Method != HttpMethod.Get, (int)resp.StatusCode, code, sub));
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
-            logger.LogWarning("Could not reach the Meta Graph API: {Message}", ex.Message);
-            return new GraphResult(false, null, "Couldn't reach Meta's Graph API (offline, blocked network or timeout).", Unreachable: true);
+            logger.LogWarning("Could not reach the Meta Graph API: {Message}{Inner}", ex.Message, ex.InnerException is { } inner ? $" ({inner.GetType().Name}: {inner.Message})" : "");
+            return new GraphResult(false, null, $"We couldn't reach {platform} right now. Check your connection and try again in a moment.", Unreachable: true);
         }
     }
 }

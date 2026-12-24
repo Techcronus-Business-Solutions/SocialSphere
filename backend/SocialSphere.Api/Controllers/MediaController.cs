@@ -182,7 +182,7 @@ public sealed class MediaController(
     /// <summary>
     /// Serves one picture to Instagram's servers, from the short-lived public link made for a live Instagram post (see
     /// <see cref="PublicImageLinks"/>). No sign-in token is possible there, so the signed link itself proves which picture
-    /// it is for and until when. Only pictures are served this way, never videos or anything else in the folder.
+    /// it is for and until when. Only pictures are served here (videos have their own link below), never anything else in the folder.
     /// </summary>
     [AllowAnonymous]
     [AcceptVerbs("GET", "HEAD", Route = "public/{ticket}/{fileName}")]
@@ -190,6 +190,20 @@ public sealed class MediaController(
     public IActionResult PublicImage(string ticket, string fileName)
     {
         if (tickets.VerifyImageLink(ticket) is not { } who || !MediaStore.IsImageName(who.Name) || !store.Exists(who.UserId, who.Name))
+            return NotFoundMedia();
+
+        SafeHeaders();
+        Response.Headers["Cache-Control"] = "private, max-age=600";
+        return PhysicalFile(store.PathFor(who.UserId, who.Name), MediaStore.ContentTypeFor(who.Name), enableRangeProcessing: true);
+    }
+
+    /// <summary>Serves one video to Instagram's servers from its short-lived public link, used only when Instagram won't take the file directly.</summary>
+    [AllowAnonymous]
+    [AcceptVerbs("GET", "HEAD", Route = "public-video/{ticket}/{fileName}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    public IActionResult PublicVideo(string ticket, string fileName)
+    {
+        if (tickets.VerifyVideoLink(ticket) is not { } who || !MediaStore.IsVideoName(who.Name) || !store.Exists(who.UserId, who.Name))
             return NotFoundMedia();
 
         SafeHeaders();

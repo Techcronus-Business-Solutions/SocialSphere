@@ -1,24 +1,34 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { ChartConfiguration, Plugin } from 'chart.js';
+import { Observable } from 'rxjs';
 import { ApiService, errorMessage } from '../../core/api.service';
-import { Analytics, AnalyticsDays, MetricTotals, PLATFORMS, SocialPlatform, TopPost } from '../../core/models';
-import { formatInZone, shortDate } from '../../core/time';
+import { Analytics, AnalyticsDays, MetricTotals, PLATFORMS, PostKind, SocialPlatform, TopPost } from '../../core/models';
+import { formatInZone, hourLabel, shortDate } from '../../core/time';
 import { ChartComponent } from '../../shared/chart/chart.component';
 import { ChartTheme, compactNumber, prefersReducedMotion, readChartTheme } from '../../shared/chart/chart-theme';
 import { MediaImageComponent } from '../../shared/media-image.component';
+import { RemoteImageComponent } from '../../shared/remote-image.component';
+import { ToastService } from '../../core/toast.service';
+import { StatsChannelsComponent } from './stats-channels.component';
 
-type MetricKey = 'reach' | 'engagements' | 'followersGained' | 'clicks';
+type MetricKey = 'reach' | 'impressions' | 'engagements' | 'followersGained' | 'clicks';
 
-const METRICS: { key: MetricKey; label: string; unit: string }[] = [
-  { key: 'reach', label: 'Reach', unit: 'people reached' },
-  { key: 'engagements', label: 'Engagements', unit: 'interactions' },
-  { key: 'followersGained', label: 'Followers gained', unit: 'new followers' },
-  { key: 'clicks', label: 'Clicks', unit: 'link clicks' },
-];
+const REACH = { key: 'reach' as const, label: 'Reach', unit: 'people reached' };
+const ENGAGEMENTS = { key: 'engagements' as const, label: 'Engagements', unit: 'interactions' };
+const FOLLOWERS = { key: 'followersGained' as const, label: 'Followers gained', unit: 'new followers' };
+const VIEWS = { key: 'impressions' as const, label: 'Views', unit: 'times your content was shown' };
+const CLICKS = { key: 'clicks' as const, label: 'Clicks', unit: 'link clicks' };
+
+/** Facebook and Instagram report views for every day, but clicks only for some things, so real numbers show views instead. */
+const SAMPLE_METRICS: { key: MetricKey; label: string; unit: string }[] = [REACH, ENGAGEMENTS, FOLLOWERS, CLICKS];
+const REAL_METRICS: { key: MetricKey; label: string; unit: string }[] = [REACH, VIEWS, ENGAGEMENTS, FOLLOWERS];
+
+const KINDS: Record<PostKind, string | null> = { photo: null, album: 'Several pictures', video: 'Video', reel: 'Reel', story: 'Story', text: 'Text only' };
 
 const DAY_OPTIONS: AnalyticsDays[] = [7, 14, 30];
 const WEEKDAY_SHORT: Record<string, string> = {
@@ -46,11 +56,12 @@ const pct = (rate: number) => `${(rate * 100).toFixed(1)}%`;
 
 /**
  * Analytics: reach, engagement and follower trends for the last 7, 14 or 30 days, a weekday pattern, the posts that
- * did best, and a table view of every chart. Sample numbers are labeled as sample wherever they appear.
+ * did best and the times of day that worked, with a table view of every chart. The numbers come from the connected accounts;
+ * until there are any, sample numbers are labeled as sample wherever they appear.
  */
 @Component({
   selector: 'app-analytics-page',
-  imports: [RouterLink, MatIconModule, MatProgressSpinnerModule, MatTooltipModule, ChartComponent, MediaImageComponent],
+  imports: [RouterLink, MatIconModule, MatProgressSpinnerModule, MatTooltipModule, ChartComponent, MediaImageComponent, RemoteImageComponent, StatsChannelsComponent, NgTemplateOutlet],
   templateUrl: './analytics.page.html',
   styleUrl: './analytics.page.scss',
 })
@@ -61,7 +72,11 @@ export class AnalyticsPage {
 
   protected readonly dayOptions = DAY_OPTIONS;
   protected readonly platformOptions = PLATFORMS;
-  protected readonly metrics = METRICS;
+  private readonly toast = inject(ToastService);
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  protected readonly metrics = computed(() => (this.real() ? REAL_METRICS : SAMPLE_METRICS));
+  /** The numbers come from a connected account. */
+  protected readonly real = computed(() => { const a = this.data(); return !!a && !a.isSample && (a.hasData || a.topPosts.length > 0); });
 
   protected readonly days = signal<AnalyticsDays>(this.initialDays());
   protected readonly platform = signal<SocialPlatform | null>(this.initialPlatform());
@@ -73,7 +88,7 @@ export class AnalyticsPage {
   protected readonly error = signal<string | null>(null);
   private seq = 0;
 
-  protected readonly metricInfo = computed(() => METRICS.find((m) => m.key === this.metric()) ?? METRICS[0]);
+  protected readonly metricInfo = computed(() => this.metrics().find((m) => m.key === this.metric()) ?? REACH);
 
   constructor() {
     effect(() => {
@@ -81,6 +96,7 @@ export class AnalyticsPage {
       const platform = this.platform();
       untracked(() => this.load(days, platform));
     });
+    inject(DestroyRef).onDestroy(() => { if (this.timer) clearTimeout(this.timer); });
   }
 
   // ------------------------------------------------------------------ loading and filters
@@ -102,14 +118,42 @@ export class AnalyticsPage {
     this.api.analytics(days, platform).subscribe({
       next: (a) => {
         if (mine !== this.seq) return;
+        const was = this.data()?.updating;
         this.data.set(a);
         this.loading.set(false);
+        if (a.updating) this.lookAgain();
+        else if (was) this.toast.show(a.channels.some((c) => c.note) ? 'Updated. See the note next to the account.' : 'Your numbers are up to date.', 'success');
       },
       error: (e) => {
         if (mine !== this.seq) return;
         this.error.set(errorMessage(e));
         this.loading.set(false);
       },
+    });
+  }
+
+  /** New numbers are on their way: look again every couple of seconds until they are here. */
+  private lookAgain(): void {
+    if (this.timer) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      const mine = this.seq;
+      this.api.analytics(this.days(), this.platform()).subscribe({
+        next: (a) => {
+          if (mine !== this.seq) return;
+          this.data.set(a);
+          if (a.updating) this.lookAgain();
+          else this.toast.show(a.channels.some((c) => c.note) ? 'Updated. See the note next to the account.' : 'Your numbers are up to date.', 'success');
+        },
+        error: () => this.lookAgain(),
+      });
+    }, 2500);
+  }
+
+  protected update(): void {
+    this.api.updateStats().subscribe({
+      next: () => { this.data.update((a) => (a ? { ...a, updating: true } : a)); this.lookAgain(); },
+      error: (e) => this.toast.show(errorMessage(e), 'error'),
     });
   }
 
@@ -166,13 +210,14 @@ export class AnalyticsPage {
     const percent = (label: string, v: number | null | undefined) => this.percentDelta(label, v, a.days);
     return [
       { key: 'reach', label: 'Reach', value: num(t.reach), detail: vs, delta: c ? percent('Reach', c.reachPercent) : null },
+      ...(this.real() ? [{ key: 'views', label: 'Views', value: num(t.impressions), detail: vs, delta: c ? percent('Views', c.impressionsPercent) : null }] : []),
       {
         key: 'rate', label: 'Engagement rate', value: pct(t.engagementRate), detail: vs,
         delta: c ? this.pointsDelta(c.engagementRatePoints, a.days) : null,
       },
       { key: 'engagements', label: 'Engagements', value: num(t.engagements), detail: vs, delta: c ? percent('Engagements', c.engagementsPercent) : null },
       { key: 'followers', label: 'Followers gained', value: num(t.followersGained), detail: vs, delta: c ? percent('Followers gained', c.followersGainedPercent) : null },
-      { key: 'clicks', label: 'Clicks', value: num(t.clicks), detail: vs, delta: c ? percent('Clicks', c.clicksPercent) : null },
+      ...(this.real() ? [] : [{ key: 'clicks', label: 'Clicks', value: num(t.clicks), detail: vs, delta: c ? percent('Clicks', c.clicksPercent) : null }]),
     ];
   });
 
@@ -383,21 +428,26 @@ export class AnalyticsPage {
 
   // ------------------------------------------------------------------ engagement mix and platforms
 
+  protected readonly anyOn = computed(() => (this.data()?.channels ?? []).some((c) => c.on));
+  protected readonly mixTotal = computed(() => { const m = this.data()?.mix; return m ? m.likes + m.comments + m.shares + m.saves : 0; });
   protected readonly mix = computed(() => {
     const a = this.data();
-    if (!a?.hasData || a.totals.engagements === 0) return [];
-    const t = a.totals;
+    const total = this.mixTotal();
+    if (!a || total === 0) return [];
     const theme = readChartTheme();
     const color = a.platform ? theme.platform[a.platform] : theme.all;
     return [
-      { label: 'Likes', count: t.likes },
-      { label: 'Saves', count: t.saves },
-      { label: 'Shares', count: t.shares },
-      { label: 'Comments', count: t.comments },
+      { label: 'Likes', count: a.mix.likes },
+      { label: 'Saves', count: a.mix.saves },
+      { label: 'Shares', count: a.mix.shares },
+      { label: 'Comments', count: a.mix.comments },
     ]
       .sort((x, y) => y.count - x.count)
-      .map((m) => ({ ...m, share: (m.count / t.engagements) * 100, color, text: `${num(m.count)} ${m.label.toLowerCase()}, ${((m.count / t.engagements) * 100).toFixed(1)}% of engagements` }));
+      .map((m) => ({ ...m, share: (m.count / total) * 100, color, text: `${num(m.count)} ${m.label.toLowerCase()}, ${((m.count / total) * 100).toFixed(1)}% of reactions` }));
   });
+
+  /** "6 PM to 9 PM: 45% more reactions than your average post". */
+  protected readonly bestTimes = computed(() => (this.data()?.bestTimes ?? []).map((b) => ({ when: `${hourLabel(b.fromHour)} to ${hourLabel(b.toHour)}`, lift: Math.round(b.lift), posts: b.posts })));
 
   protected readonly platformRows = computed(() => {
     const a = this.data();
@@ -410,7 +460,7 @@ export class AnalyticsPage {
       reach: num(p.totals.reach),
       share: (p.totals.reach / total) * 100,
       rate: pct(p.totals.engagementRate),
-      followers: num(p.totals.followersGained),
+      followers: (p.totals.followersGained < 0 ? '−' : '+') + num(Math.abs(p.totals.followersGained)),
       change: this.reachChange(p.totals, p.previous),
     }));
   });
@@ -429,18 +479,29 @@ export class AnalyticsPage {
     return a.topPosts.map((p) => ({
       post: p,
       title: this.postTitle(p),
+      key: p.remoteId ?? p.postId,
       when: formatInZone(p.publishedAtUtc, a.timeZone).day,
-      rate: pct(p.metrics.engagementRate),
-      reach: num(p.metrics.reach),
+      picture: p.remoteId && !p.imageName && p.kind !== 'text' ? this.pictureOf(p.remoteId) : null,
+      // A dash where the channel gives no number: reach right after posting, saves on Facebook, clicks on Instagram.
+      rate: p.metrics.reach ? pct(p.metrics.engagementRate) : '–',
+      reach: p.remoteId && !p.metrics.reach ? '–' : num(p.metrics.reach),
       engagements: num(p.metrics.engagements),
-      saves: num(p.metrics.saves),
-      clicks: num(p.metrics.clicks),
-      traits: [p.imageName ? 'Picture' : null, p.hasCallToAction ? 'Call to action' : null, p.hashtagCount ? `${p.hashtagCount} ${p.hashtagCount === 1 ? 'hashtag' : 'hashtags'}` : null].filter((x): x is string => !!x),
+      saves: p.remoteId && p.platform === 'Facebook' ? '–' : num(p.metrics.saves),
+      clicks: p.remoteId && p.platform === 'Instagram' ? '–' : num(p.metrics.clicks),
+      traits: [KINDS[p.kind], p.imageName && !p.remoteId ? 'Picture' : null, p.hasCallToAction ? 'Call to action' : null, p.hashtagCount ? `${p.hashtagCount} ${p.hashtagCount === 1 ? 'hashtag' : 'hashtags'}` : null].filter((x): x is string => !!x),
     }));
   });
 
+  /** One loader per picture, so the table doesn't fetch it again each time it is drawn. */
+  private readonly loaders = new Map<string, () => Observable<Blob>>();
+  private pictureOf(id: string): () => Observable<Blob> {
+    let load = this.loaders.get(id);
+    if (!load) this.loaders.set(id, (load = () => this.api.remotePostPicture(id)));
+    return load;
+  }
+
   private postTitle(p: TopPost): string {
-    const text = (p.hook ?? p.caption).trim();
+    const text = (p.hook ?? p.caption).trim() || (p.kind === 'story' ? 'Story' : 'A post without text');
     return text.length > 90 ? `${text.slice(0, 87).trimEnd()}…` : text;
   }
 

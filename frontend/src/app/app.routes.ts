@@ -22,7 +22,7 @@ export const routes: Routes = [
       {
         path: 'features',
         title: 'Features · SocialSphere AI',
-        data: { description: 'An AI writer, live Instagram and Facebook previews, one calendar, a story maker and simple analytics, all in one place.' },
+        data: { description: 'Write once for Instagram and Facebook, publish posts, Reels and stories, answer comments and messages, edit your Page and see what works.' },
         loadComponent: () => import('./features/site/pages/features.page').then((m) => m.FeaturesPage),
       },
       {
@@ -34,7 +34,7 @@ export const routes: Routes = [
       {
         path: 'facebook-instagram',
         title: 'Facebook and Instagram · SocialSphere AI',
-        data: { description: 'Connect your Facebook Page and Instagram professional account once, preview every post, and publish from one place.' },
+        data: { description: 'Connect your Facebook Page and Instagram professional account once, then post, answer people and keep your Page up to date from one place.' },
         loadComponent: () => import('./features/site/pages/platforms.page').then((m) => m.PlatformsPage),
       },
       {
@@ -53,7 +53,7 @@ export const routes: Routes = [
         // Public to everyone, signed in or not, so customers and Meta can read it.
         path: 'privacy',
         title: 'Privacy policy · SocialSphere AI',
-        data: { description: 'What SocialSphere AI keeps, who it is shared with, how long it is kept and the choices you have.' },
+        data: { description: 'What SocialSphere AI keeps, who gets it (Meta and OpenAI), how long it is kept, and how to delete your information.' },
         loadComponent: () => import('./features/legal/privacy.page').then((m) => m.PrivacyPage),
       },
     ],
@@ -135,6 +135,19 @@ export const routes: Routes = [
         title: 'Analytics · SocialSphere AI',
         data: { heading: 'Analytics' },
         loadComponent: () => import('./features/analytics/analytics.page').then((m) => m.AnalyticsPage),
+      },
+      {
+        path: 'inbox',
+        title: 'Inbox · SocialSphere AI',
+        data: { heading: 'Inbox' },
+        loadComponent: () => import('./features/inbox/inbox.page').then((m) => m.InboxPage),
+      },
+      {
+        path: 'profiles',
+        title: 'Profiles · SocialSphere AI',
+        data: { heading: 'Profiles' },
+        canDeactivate: [unsavedChangesGuard],
+        loadComponent: () => import('./features/profiles/profiles.page').then((m) => m.ProfilesPage),
       },
       // Growth Advisor is switched off for now (planned for a later release). Uncomment to bring the page back; the page
       // itself is in features/advisor/. While this is commented out, /advisor falls through to the dashboard.

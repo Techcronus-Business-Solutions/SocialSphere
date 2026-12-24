@@ -1,12 +1,12 @@
 <section class="s-wide s-phero">
   <h1 class="s-h1">From a few words to a post that goes out on time</h1>
-  <p class="s-lead">Four steps, in the order you will do them. The first three work on every plan, before you connect anything.</p>
+  <p class="s-lead">Five steps, in the order you will do them. The first three work on every plan, before you connect anything.</p>
 </section>
 
-<section class="s-wide flow" sProgress aria-label="The four steps">
+<section class="s-wide flow" sProgress aria-label="The five steps">
   <div class="spine" aria-hidden="true"><b></b></div>
   @for (s of steps; track s.title; let i = $index) {
-    <article class="stp" [style.--t]="i * 0.24 + 0.03">
+    <article class="stp" [style.--t]="i * 0.19 + 0.03">
       <span class="dot" aria-hidden="true"><i></i><b>{{ i + 1 }}</b></span>
       <div class="stxt" sReveal="rise">
         <h2 class="s-h2 sh">{{ s.title }}</h2>
@@ -40,5 +40,5 @@
 </section>
 
 <section class="s-sec-tight">
-  <s-cta-band title="See it for yourself." text="Make a free account and take a post through all four steps. It takes a few minutes." />
+  <s-cta-band title="See it for yourself." text="Make a free account and take a post through the first three steps. It takes a few minutes." />
 </section>

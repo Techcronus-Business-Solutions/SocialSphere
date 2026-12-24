@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -19,10 +18,11 @@ using SocialSphere.Api.Services.Plans;
 using SocialSphere.Api.Services.Stories;
 using SocialSphere.Api.Services.Studio;
 
-// In Development, read the repository's .env file (database password, JWT key, OpenAI key) into
-// environment variables before configuration is built. Real environment variables take precedence.
+// Read the .env file (database password, JWT key, OpenAI key) into environment variables before configuration is built.
+// In Development that is the repository's .env. A published server (on IIS, for example) reads the .env next to it and looks
+// nowhere else. Real environment variables take precedence.
 var isDevelopment = string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Development", StringComparison.OrdinalIgnoreCase);
-var dotEnvPath = isDevelopment ? DotEnv.Load(Directory.GetCurrentDirectory()) : null;
+var dotEnvPath = isDevelopment ? DotEnv.Load(Directory.GetCurrentDirectory()) : DotEnv.Load(AppContext.BaseDirectory, maxLevelsUp: 0);
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -64,21 +64,19 @@ builder.Services.Configure<ApiBehaviorOptions>(o =>
 builder.Services.AddSwaggerWithBearer();
 
 // ---------- Sign-in (JWT) ----------
-// The signing key must be a secret of 32+ characters. In Development a temporary key is generated when it
-// is missing, which keeps the app usable but ends every login whenever the API restarts.
+// The signing key must be a secret of 32+ characters. A published server without one makes its own and keeps it (see SigningKey).
+// In Development, or when it can't be kept, a temporary key is used: the app works, but every login ends when the API restarts.
+var keysDir = new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys"));
 var jwtSection = builder.Configuration.GetSection(JwtOptions.Section);
 var configuredKey = jwtSection["SigningKey"];
-string? temporaryKey = null;
-if (string.IsNullOrWhiteSpace(configuredKey) || configuredKey.Length < 32)
-{
-    if (!builder.Environment.IsDevelopment())
-        throw new InvalidOperationException("Jwt__SigningKey must be set to a secret of at least 32 characters.");
-    temporaryKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(48));
-}
+var keyIsSet = builder.Environment.IsDevelopment() ? configuredKey?.Trim().Length >= SigningKey.MinimumLength : SigningKey.IsSecret(configuredKey);
+var ownKey = keyIsSet || builder.Environment.IsDevelopment() ? null : SigningKey.KeptIn(keysDir.FullName);
+var keyIsTemporary = !keyIsSet && ownKey is null;
+if (keyIsTemporary) ownKey = SigningKey.New();
 builder.Services.Configure<JwtOptions>(o =>
 {
     jwtSection.Bind(o);
-    if (temporaryKey is not null) o.SigningKey = temporaryKey;
+    if (ownKey is not null) o.SigningKey = ownKey;
 });
 builder.Services.Configure<DemoOptions>(builder.Configuration.GetSection(DemoOptions.Section));
 builder.Services.Configure<RegistrationOptions>(builder.Configuration.GetSection(RegistrationOptions.Section));
@@ -105,12 +103,12 @@ builder.Services.Configure<MetaOptions>(builder.Configuration.GetSection(MetaOpt
 builder.Services.Configure<PublishingOptions>(builder.Configuration.GetSection(PublishingOptions.Section));
 
 // Encryption keys for stored access tokens. Kept in App_Data (git-ignored).
-// On Windows the key ring itself is additionally protected with DPAPI for the current user.
-var keysDir = new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys"));
+// On Windows the key ring itself is additionally protected with DPAPI: for the current user in Development, and for this
+// computer when published, because an IIS application pool may run without a user profile to keep it in.
 var dp = builder.Services.AddDataProtection()
     .SetApplicationName("SocialSphere")
     .PersistKeysToFileSystem(keysDir);
-if (OperatingSystem.IsWindows()) dp.ProtectKeysWithDpapi();
+if (OperatingSystem.IsWindows()) dp.ProtectKeysWithDpapi(protectToLocalMachine: !builder.Environment.IsDevelopment());
 
 builder.Services.AddHttpClient<MetaGraphClient>(http =>
 {
@@ -132,10 +130,23 @@ builder.Services.AddScoped<PublishLog>();
 builder.Services.AddScoped<PublishingService>();
 builder.Services.AddScoped<PostPublisher>();
 builder.Services.AddSingleton<PostPublishLock>();
+// Changing or deleting a post after it is live.
+builder.Services.AddScoped<LivePostService>();
+// Puts a story up slide by slide.
+builder.Services.AddScoped<StoryPublisher>();
+// Of several running copies of the server, only one sends the scheduled posts.
+builder.Services.AddSingleton<SchedulerTurn>();
+// Sends videos in the background and picks up posts that were being sent when the app last stopped.
+builder.Services.AddSingleton<PublishJobs>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PublishJobs>());
 builder.Services.AddSingleton<TestPostThrottle>();
 // Sends scheduled posts when their time comes (turn off with Publishing__BackgroundEnabled=false).
 builder.Services.AddHostedService<ScheduledPublisherService>();
 builder.Services.AddScoped<DashboardService>();
+// Fetches the accounts' real numbers from Facebook and Instagram.
+builder.Services.AddScoped<StatsSync>();
+builder.Services.AddSingleton<StatsJobs>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<StatsJobs>());
 builder.Services.AddScoped<AnalyticsService>();
 builder.Services.AddScoped<AdvisorService>();
 builder.Services.AddScoped<DemoDataService>();
@@ -155,6 +166,11 @@ builder.Services.AddHttpClient<OpenAiClient>((sp, http) =>
 builder.Services.AddSingleton<StudioThrottle>();
 builder.Services.AddScoped<StudioService>();
 builder.Services.AddScoped<StoryAiService>();
+builder.Services.AddScoped<AssistService>();
+// The connected accounts' own profiles: the Facebook Page's details and settings, and the Instagram bio.
+builder.Services.AddScoped<ProfileService>();
+// Comments and messages from both channels. They are read live and never stored.
+builder.Services.AddScoped<InboxService>();
 
 // ---------- Picture and video uploads ----------
 // Files live outside wwwroot (App_Data/uploads by default) and are served only through the signed-in API:
@@ -176,11 +192,28 @@ var app = builder.Build();
 
 if (dotEnvPath is not null)
     app.Logger.LogInformation("Loaded local settings from {Path}", dotEnvPath);
-if (temporaryKey is not null)
+if (keyIsTemporary)
     app.Logger.LogWarning("Jwt__SigningKey is missing or shorter than 32 characters, so a temporary key is in use. " +
-                          "Sign-ins will end whenever the API restarts. Set Jwt__SigningKey in .env to keep them.");
+                          "Sign-ins will end whenever the API restarts. Set Jwt__SigningKey in .env to keep them{Hint}.",
+                          app.Environment.IsDevelopment() ? "" : $", or let the server write to {keysDir.FullName} so it can keep its own");
 
 app.UseExceptionHandler();
+
+// On IIS the server is the application "api" inside the app's own site, so both share one address and one certificate. IIS takes
+// that "/api" off the front of each address. The routes here start with it, so it goes back on.
+app.Use((ctx, next) =>
+{
+    const string prefix = "/api";
+    var site = ctx.Request.PathBase.Value ?? "";
+    if (site.EndsWith(prefix, StringComparison.OrdinalIgnoreCase))
+    {
+        ctx.Request.PathBase = new PathString(site[..^prefix.Length]);
+        ctx.Request.Path = new PathString(prefix + ctx.Request.Path.Value);
+    }
+    return next(ctx);
+});
+app.UseRouting();
+
 if (app.Environment.IsDevelopment())
 {
     app.UseCors("angular-dev");

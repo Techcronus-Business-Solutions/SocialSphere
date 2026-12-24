@@ -32,6 +32,8 @@
     </div>
   </div>
 
+  @if (data(); as a) { <app-stats-channels [channels]="a.channels" [updating]="a.updating" (update)="update()" /> }
+
   @if (error(); as e) {
     <div class="alert bad" role="alert">
       <strong>Couldn’t load analytics</strong>
@@ -52,7 +54,7 @@
       @if (a.isSample) {
         <div class="alert demo" role="note">
           <strong>Sample analytics</strong>
-          <span>These numbers are example data for the demo workspace. They are not from a real Instagram or Facebook account.</span>
+          <span>These numbers are examples, not from a real Instagram or Facebook account. As soon as your own numbers arrive, the examples disappear.</span>
         </div>
       } @else if (a.includesSample) {
         <div class="alert demo" role="note">
@@ -71,13 +73,35 @@
         </div>
       }
 
+      <ng-template #mixCard>
+        <section class="card" aria-labelledby="mix-title">
+          <div class="card-head"><h2 id="mix-title">How people reacted</h2></div>
+          @if (mix().length > 0) {
+            <ul class="bars" data-testid="mix">
+              @for (m of mix(); track m.label) {
+                <li [matTooltip]="m.text">
+                  <span class="bar-label">{{ m.label }}</span>
+                  <span class="track" role="img" [attr.aria-label]="m.text"><i [style.width.%]="m.share" [style.background]="m.color"></i></span>
+                  <span class="bar-value">{{ m.share.toFixed(1) }}%</span>
+                </li>
+              }
+            </ul>
+            <p class="small muted foot">Share of the {{ num(mixTotal()) }} reactions{{ a.mix.fromPosts ? ' to the posts of this period' : '' }}. Saves and shares tell you the most: they mean people want to come back to a post or pass it on.</p>
+          } @else {
+            <p class="muted">No reactions in this period.</p>
+          }
+        </section>
+      </ng-template>
+
       @if (!a.hasData) {
         <section class="card empty">
           <mat-icon class="big" aria-hidden="true">monitoring</mat-icon>
-          <h2>No analytics for this selection yet</h2>
+          <h2>{{ a.updating ? 'Your numbers are on their way' : 'No daily numbers for this selection yet' }}</h2>
           <p class="muted">
-            @if (a.platform) { There are no numbers for {{ a.platform }} in this period. } @else {
-              Reach, engagement and follower numbers appear here once your posts have performance data.
+            @if (a.updating) { We are reading the last 60 days from Facebook and Instagram. This takes a minute the first time. }
+            @else if (anyOn()) { There are no daily numbers for this period yet.@if (a.topPosts.length) { The numbers of each post are below. } }
+            @else if (a.platform) { There are no daily numbers for {{ a.platform }} in this period. } @else {
+              Reach, views and follower numbers appear here once an account is connected and Statistics is turned on for it.
             }
           </p>
           <div class="row center">
@@ -86,7 +110,8 @@
             <a class="btn" routerLink="/calendar">Open the calendar</a>
           </div>
         </section>
-      } @else {
+      }
+      @if (a.hasData) {
         <!-- ================= KPIs ================= -->
         <section aria-labelledby="kpi-title">
           <div class="section-head">
@@ -122,8 +147,8 @@
             @if (a.isSample) { <span class="badge demo plain" matTooltip="Seeded sample analytics for the demo workspace.">Sample analytics</span> }
             <span class="spacer"></span>
             <div class="segmented" role="group" aria-label="Measure">
-              @for (m of metrics; track m.key) {
-                <button type="button" [class.active]="metric() === m.key" [attr.aria-pressed]="metric() === m.key" (click)="metric.set(m.key)">{{ m.label }}</button>
+              @for (m of metrics(); track m.key) {
+                <button type="button" [class.active]="metricInfo().key === m.key" [attr.aria-pressed]="metricInfo().key === m.key" (click)="metric.set(m.key)">{{ m.label }}</button>
               }
             </div>
           </div>
@@ -210,23 +235,7 @@
 
           <!-- ================= Mix and platforms ================= -->
           <div class="stack">
-            <section class="card" aria-labelledby="mix-title">
-              <div class="card-head"><h2 id="mix-title">How people reacted</h2></div>
-              @if (mix().length > 0) {
-                <ul class="bars" data-testid="mix">
-                  @for (m of mix(); track m.label) {
-                    <li [matTooltip]="m.text">
-                      <span class="bar-label">{{ m.label }}</span>
-                      <span class="track" role="img" [attr.aria-label]="m.text"><i [style.width.%]="m.share" [style.background]="m.color"></i></span>
-                      <span class="bar-value">{{ m.share.toFixed(1) }}%</span>
-                    </li>
-                  }
-                </ul>
-                <p class="small muted foot">Share of the {{ num(a.totals.engagements) }} engagements. Saves and shares tell you the most: they mean people want to come back to a post or pass it on.</p>
-              } @else {
-                <p class="muted">No reactions in this period.</p>
-              }
-            </section>
+            <ng-container [ngTemplateOutlet]="mixCard" />
 
             @if (platformRows().length > 0) {
               <section class="card" aria-labelledby="plat-title">
@@ -238,7 +247,7 @@
                       <div class="plat-main">
                         <div class="plat-top">
                           <strong>{{ p.platform }}</strong>
-                          <span class="small muted">{{ p.reach }} reach · {{ p.rate }} engagement · +{{ p.followers }} followers</span>
+                          <span class="small muted">{{ p.reach }} reach · {{ p.rate }} engagement · {{ p.followers }} followers</span>
                         </div>
                         <span class="track" role="img" [attr.aria-label]="p.share.toFixed(0) + '% of total reach'"><i [style.width.%]="p.share" [style.background]="p.color"></i></span>
                         @if (p.change; as c) { <span class="small muted">Reach: {{ c }} on the previous period</span> }
@@ -250,6 +259,20 @@
             }
           </div>
         </div>
+
+      }
+      @if (a.hasData || a.topPosts.length) {
+        @if (!a.hasData) { <ng-container [ngTemplateOutlet]="mixCard" /> }
+        <!-- ================= Best times ================= -->
+        @if (real()) {
+          <section class="card" aria-labelledby="time-title" data-testid="best-times">
+            <div class="card-head"><h2 id="time-title">When your posts do best</h2></div>
+            @if (bestTimes().length) {
+              <ul class="times">@for (t of bestTimes(); track t.when) { <li><strong>{{ t.when }}</strong><span>{{ t.lift }}% more reactions than your average post</span><span class="small muted">{{ t.posts }} posts</span></li> }</ul>
+              <p class="small muted foot">Worked out from your own posts of the last 60 days, in {{ a.timeZone }} time. A pattern to try, not a promise.</p>
+            } @else { <p class="muted">Once eight of your posts have numbers, this shows the times of day that work best for you.</p> }
+          </section>
+        }
 
         <!-- ================= Top posts ================= -->
         <section class="card" aria-labelledby="top-title">
@@ -274,21 +297,23 @@
                   </tr>
                 </thead>
                 <tbody>
-                  @for (r of topPosts(); track r.post.postId) {
+                  @for (r of topPosts(); track r.key) {
                     <tr>
                       <th scope="row">
                         <div class="post">
                           <div class="thumb">
                             @if (r.post.imageName) {
                               <app-media-image [name]="r.post.imageName" [alt]="r.post.imageAltText ?? ''" />
+                            } @else if (r.picture; as load) {
+                              <app-remote-image [source]="load" />
                             } @else {
                               <span class="platform-dot" [class]="r.post.platform" aria-hidden="true">{{ r.post.platform[0] }}</span>
                             }
                           </div>
                           <div class="post-main">
-                            <a [routerLink]="['/composer', r.post.postId]" class="post-title">{{ r.title }}</a>
+                            @if (r.post.postId) { <a [routerLink]="['/composer', r.post.postId]" class="post-title">{{ r.title }}</a> } @else { <span class="post-title">{{ r.title }}</span> }
                             <span class="small muted">
-                              {{ r.post.platform }} · {{ r.when }}@if (r.post.campaignName) { · {{ r.post.campaignName }} }
+                              {{ r.post.platform }} · {{ r.when }}@if (r.post.campaignName) { · {{ r.post.campaignName }} } @if (r.post.link) { · <a [href]="r.post.link" target="_blank" rel="noopener noreferrer">View</a> }
                             </span>
                             @if (r.traits.length > 0) {
                               <span class="traits">
@@ -310,7 +335,8 @@
             </div>
           }
           <p class="small muted foot">
-            Posts published in this period, best engagement first. Each post’s numbers run up to {{ short(a.to) }}.
+            @if (real()) { Every post on your accounts in this period, wherever it was made, best engagement first. Their numbers are up to now. }
+            @else { Posts published in this period, best engagement first. Each post’s numbers run up to {{ short(a.to) }}. }
             @if (a.publishedPostsWithoutData > 0) {
               {{ a.publishedPostsWithoutData }} published {{ a.publishedPostsWithoutData === 1 ? 'post has' : 'posts have' }} no numbers yet and {{ a.publishedPostsWithoutData === 1 ? 'is' : 'are' }} not listed.
             }
@@ -323,7 +349,11 @@
             <li><strong>Engagements</strong> are likes, comments, shares and saves added together.</li>
             <li><strong>Engagement rate</strong> is engagements divided by reach.</li>
             <li>Each period ends on the newest day that has numbers, never later than yesterday, and is compared with the period of the same length just before it.</li>
-            <li>Days start and end at midnight in {{ a.timeZone }}.</li>
+            @if (real()) {
+              <li><strong>Reach</strong> is how many people saw something from you on a day. Over a period the days are added up, so somebody who saw you on two days counts twice.</li>
+              <li><strong>Followers gained</strong> are new followers minus the ones who left.</li>
+              <li>Facebook and Instagram count a day from midnight to midnight Pacific time and can take up to two days to finish counting. We read them again until they are final.</li>
+            } @else { <li>Days start and end at midnight in {{ a.timeZone }}.</li> }
           </ul>
           <!-- Growth Advisor is switched off for now (planned for a later release). Uncomment to bring the link back:
           <div class="row">

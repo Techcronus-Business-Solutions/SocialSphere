@@ -18,6 +18,8 @@ TestResults/
 # Local data: encrypted token key ring, uploaded images
 backend/SocialSphere.Api/App_Data/
 backend/SocialSphere.Api/uploads/
+# The folders IIS uses (made by publish-iis.cmd)
+publish/
 
 # ---------- Angular / Node ----------
 frontend/node_modules/

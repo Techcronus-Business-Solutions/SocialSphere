@@ -28,6 +28,7 @@ public sealed class MediaStore
 
     private readonly string _root;
     private readonly ILogger<MediaStore> _logger;
+    private long _writableUntil = long.MinValue;
 
     public MediaStore(IOptions<MediaOptions> options, IWebHostEnvironment env, ILogger<MediaStore> logger)
     {
@@ -62,6 +63,24 @@ public sealed class MediaStore
     };
 
     private string UserDir(Guid userId) => Path.Combine(_root, userId.ToString("N"));
+
+    /// <summary>Whether files can be stored. On IIS the application pool has to be given permission to write there first.</summary>
+    public bool CanWrite()
+    {
+        if (Environment.TickCount64 < Interlocked.Read(ref _writableUntil)) return true; // no need to try it for every visitor
+        try
+        {
+            Directory.CreateDirectory(_root);
+            using (new FileStream(Path.Combine(_root, $"{Guid.NewGuid():N}.tmp"), FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) { }
+            Interlocked.Exchange(ref _writableUntil, Environment.TickCount64 + 600_000);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning("Uploads can't be stored: the server may not write to {Folder}. {Reason}", _root, ex.Message);
+            return false;
+        }
+    }
 
     /// <summary>Full path of a user's file. Only accepts names the store itself could have created.</summary>
     public string PathFor(Guid userId, string name)

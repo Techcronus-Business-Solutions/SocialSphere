@@ -85,6 +85,8 @@ h1 { font-size: 1.5rem; }
 h2 { font-size: 1.15rem; }
 h3 { font-size: 1rem; }
 p { margin: 0; }
+/* What is marked as hidden stays hidden, whatever its class says about display. */
+[hidden] { display: none !important; }
 a { color: var(--primary); }
 
 .page { max-width: 1180px; margin: 0 auto; padding: 24px; display: grid; gap: 20px; }
@@ -100,6 +102,12 @@ a { color: var(--primary); }
   box-shadow: var(--shadow);
   padding: 20px;
 }
+/* On a phone every pixel counts: a little less air around and inside the cards. */
+@media (max-width: 480px) {
+  .page { padding: 16px; gap: 16px; }
+  .card { padding: 16px; }
+}
+
 
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .spacer { flex: 1; }
@@ -122,7 +130,7 @@ a { color: var(--primary); }
 /* ---------- forms ---------- */
 label.field { display: grid; gap: 6px; font-size: 0.88rem; font-weight: 600; }
 label.field .hint { font-weight: 400; color: var(--muted); font-size: 0.8rem; }
-input[type='text']:not(.mat-mdc-input-element):not(:where(.s-site *)), input[type='url']:not(.mat-mdc-input-element):not(:where(.s-site *)), input[type='password']:not(.mat-mdc-input-element):not(:where(.s-site *)), textarea:not(.mat-mdc-input-element):not(:where(.s-site *)), select:not(:where(.s-site *)) {
+input[type='text']:not(.mat-mdc-input-element):not(:where(.s-site *)), input[type='date']:not(:where(.s-site *)), input[type='time']:not(:where(.s-site *)), input[type='url']:not(.mat-mdc-input-element):not(:where(.s-site *)), input[type='password']:not(.mat-mdc-input-element):not(:where(.s-site *)), textarea:not(.mat-mdc-input-element):not(:where(.s-site *)), select:not(:where(.s-site *)) {
   font: inherit; font-weight: 400;
   padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px;
   background: #fff; color: var(--text); width: 100%;
@@ -148,7 +156,7 @@ button.primary:not(.mat-mdc-button-base):hover:not(:disabled) { background: var(
 .mat-mdc-unelevated-button.mat-mdc-button-base:not(.mat-tonal-button):not(.demo-btn):not([disabled]):not(.mat-mdc-button-disabled) { background-image: var(--brand-gradient-ui); }
 .mat-mdc-unelevated-button.mat-mdc-button-base:not(.mat-tonal-button):not(.demo-btn):not([disabled]):not(.mat-mdc-button-disabled):hover { filter: brightness(0.92); }
 button.danger { color: var(--bad); }
-button.link { border: none; background: none; padding: 4px 6px; color: var(--primary); }
+button.link:not(.mat-mdc-button-base):not(.mdc-icon-button) { border: none; background: none; padding: 4px 6px; color: var(--primary); }
 button:not(.mat-mdc-button-base):disabled:not(:where(.s-site *)) { opacity: 0.55; cursor: not-allowed; }
 
 /* ---------- alerts ---------- */
@@ -163,7 +171,7 @@ button:not(.mat-mdc-button-base):disabled:not(:where(.s-site *)) { opacity: 0.55
 /* ---------- segmented control ---------- */
 .segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; padding: 3px; background: #fff; gap: 3px; }
 .segmented button { border: none; padding: 7px 14px; border-radius: 7px; }
-.segmented button.active { background: var(--brand-ink); color: #fff; }
+.segmented button.active, .segmented button.active:not(.mat-mdc-button-base):hover:not(:disabled) { background: var(--brand-ink); color: #fff; }
 
 .platform-dot { width: 22px; height: 22px; border-radius: 6px; display: inline-grid; place-items: center; color: #fff; font-size: 0.75rem; font-weight: 700; flex: none; }
 .platform-dot.Instagram { background: var(--ig); }

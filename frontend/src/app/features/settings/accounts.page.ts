@@ -2,7 +2,8 @@ import { Component, OnInit, inject, isDevMode, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AccountStateService } from '../../core/account-state.service';
 import { ApiService, errorMessage } from '../../core/api.service';
-import { FacebookPageChoice, SocialPlatform } from '../../core/models';
+import { FeatureAccessService, TurningOn } from '../../core/feature-access.service';
+import { AccountStatus, FacebookPageChoice, SocialPlatform } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { AccountCardComponent } from './account-card.component';
 
@@ -52,8 +53,8 @@ function returnMessage(platform: SocialPlatform, result: string): { text: string
     <div class="page">
       <div class="page-head">
         <p class="muted">
-          Connect your business’s Instagram and Facebook accounts so SocialSphere can post for you. We never see your
-          Facebook or Instagram password, and you can disconnect at any time.
+          Connect your business’s Instagram and Facebook accounts so SocialSphere can post for you, then turn on the extras
+          you want. We never see your Facebook or Instagram password, and you can disconnect at any time.
         </p>
       </div>
 
@@ -128,6 +129,14 @@ function returnMessage(platform: SocialPlatform, result: string): { text: string
             }
           </div>
           <div class="row">
+            <span class="muted">Facebook login</span>
+            @if (s.loginConfigurationUsed) {
+              <span class="badge">Uses the configuration in <span class="mono">Meta:LoginConfigId</span>, which decides what Facebook asks for</span>
+            } @else {
+              <span class="badge">Asks for each permission by name</span>
+            }
+          </div>
+          <div class="row">
             <span class="muted">Public picture address (Instagram posts)</span>
             @if (s.publicMediaConfigured) {
               <span class="badge ok">Set</span>
@@ -163,6 +172,7 @@ export class AccountsPage implements OnInit {
   protected readonly state = inject(AccountStateService);
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
+  private readonly access = inject(FeatureAccessService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -193,10 +203,14 @@ export class AccountsPage implements OnInit {
       replaceUrl: true,
     });
 
+    const turning = this.access.take();
     if (result === 'choose' && session) {
       this.api.facebookLoginPages(session).subscribe({
-        next: ({ pages }) => {
-          if (pages.length === 1) this.connect(session, pages[0]);
+        next: ({ pages, current }) => {
+          // Turning on a feature: the account is chosen already, so go straight on with it and back to where the person was.
+          const same = pages.find((p) => p.id === current);
+          if (same && turning?.platform === platform) this.connect(session, same, turning);
+          else if (pages.length === 1) this.connect(session, pages[0]);
           else if (pages.length > 1) {
             this.choosing.set({ platform, session, pages });
             this.picked.set(pages[0].id);
@@ -223,13 +237,14 @@ export class AccountsPage implements OnInit {
   }
 
   /** The server saves whichever platform the login was started for, so only the session and Page are sent. */
-  private connect(session: string, page: FacebookPageChoice): void {
+  private connect(session: string, page: FacebookPageChoice, turning: TurningOn | null = null): void {
     this.connecting.set(true);
     this.api.selectFacebookPage(session, page.id).subscribe({
       next: (status) => {
         this.state.upsert(status);
         this.connecting.set(false);
         this.cancelChoose();
+        if (turning) return this.turnedOn(status, turning);
         if (status.verification === 'Verified') {
           this.toast.show(`Connected to ${status.remoteName ?? status.displayName}.`, 'success');
         } else {
@@ -242,4 +257,27 @@ export class AccountsPage implements OnInit {
       },
     });
   }
+
+  /** Says whether the feature is on now, then goes back to the page that asked for it. */
+  private turnedOn(status: AccountStatus, turning: TurningOn): void {
+    const asked = status.features.filter((f) => turning.features.includes(f.key));
+    const on = asked.filter((f) => f.on).map((f) => f.name);
+    if (on.length === asked.length && on.length > 0) {
+      this.toast.show(`${listed(on)} ${on.length === 1 && !/s$/.test(on[0]) ? 'is' : 'are'} on for ${status.platform}.`, 'success');
+      if (turning.back !== '/settings/accounts') void this.router.navigateByUrl(turning.back);
+    } else {
+      const missing = asked.filter((f) => !f.on).map((f) => f.name);
+      const still = `${listed(missing)} ${missing.length === 1 && !/s$/.test(missing[0]) ? 'is' : 'are'} still off`;
+      // With a login configuration Facebook asks for everything in it or nothing, so what is missing was never asked for.
+      const neverAsked = !!this.state.system()?.loginConfigurationUsed;
+      this.toast.show(
+        this.admin && asked.some((f) => f.missing?.length) ? `${still}, because ${neverAsked ? 'your Meta app doesn’t ask for the permissions yet' : 'Facebook didn’t give the permissions'}. The card below lists what to add. Everything else keeps working.`
+        : neverAsked ? `${still}. Facebook doesn’t offer this to SocialSphere yet. Everything else keeps working.`
+        : `${still}: Facebook didn’t give us the permission. Choose Turn on again and keep every switch on in Facebook’s window.`,
+        'warn',
+      );
+    }
+  }
 }
+
+const listed = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);

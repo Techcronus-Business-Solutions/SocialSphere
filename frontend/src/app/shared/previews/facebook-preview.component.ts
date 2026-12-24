@@ -1,10 +1,11 @@
-import { Component, computed, input, linkedSignal, signal } from '@angular/core';
+import { Component, computed, input, signal } from '@angular/core';
+import { GridMediaComponent, PreviewMedia } from './preview-media';
 import { RichTextComponent } from './rich-text';
 
-/** Approximates a Facebook Page post: header, text with "See more", photo or link card, reactions bar. */
+/** Approximates a Facebook Page post: header, text with "See more", pictures, video or link card, reactions bar, first comment. */
 @Component({
   selector: 'app-facebook-preview',
-  imports: [RichTextComponent],
+  imports: [RichTextComponent, GridMediaComponent],
   template: `
     <article class="fb">
       @if (isDemo()) { <div class="ribbon">DEMO</div> }
@@ -21,10 +22,8 @@ import { RichTextComponent } from './rich-text';
         <app-rich-text [text]="shownText()" />@if (truncated()) {<button class="more" (click)="expanded.set(true)">… See more</button>}
       </div>
 
-      @if (videoUrl() && !vidFailed()) {
-        <video class="photo" [src]="videoUrl()" [attr.poster]="imageUrl()" controls playsinline preload="none" [attr.aria-label]="altText() || 'Video'" (error)="vidFailed.set(true)"></video>
-      } @else if (imageUrl() && !imgFailed()) {
-        <img class="photo" [src]="imageUrl()" [alt]="altText()" (error)="imgFailed.set(true)" />
+      @if (media().length) {
+        <app-grid-media [media]="media()" />
       } @else if (link()) {
         <a class="linkcard" [href]="link()" target="_blank" rel="noopener noreferrer">
           <div class="lc-img"><span>{{ domain() }}</span></div>
@@ -39,6 +38,9 @@ import { RichTextComponent } from './rich-text';
       <div class="buttons">
         <span>👍 Like</span><span>💬 Comment</span><span>↪ Share</span>
       </div>
+      @if (firstComment()) {
+        <div class="comment"><span class="avatar small">{{ initial() }}</span><div><strong>{{ pageName() }}</strong><app-rich-text [text]="firstComment()" /></div></div>
+      }
     </article>
   `,
   styles: `
@@ -56,8 +58,9 @@ import { RichTextComponent } from './rich-text';
     /* The extra selector parts outrank the app-wide button styles, which would otherwise draw a box around it. */
     .text button.more { display: inline; border: none; background: none; padding: 0; border-radius: 0; font: inherit; font-weight: 600; color: #050505; cursor: pointer; }
     .text button.more:hover:not(:disabled) { background: none; }
-    .photo { display: block; width: 100%; max-height: 520px; object-fit: cover; }
-    video.photo { background: #000; object-fit: contain; }
+    .comment { display: flex; gap: 8px; padding: 4px 16px 14px; font-size: 13px; overflow-wrap: anywhere; }
+    .comment > div { background: #f0f2f5; border-radius: 16px; padding: 8px 12px; display: grid; gap: 2px; }
+    .avatar.small { width: 30px; height: 30px; font-size: 12px; flex: none; }
     .linkcard { display: block; text-decoration: none; color: inherit; border-top: 1px solid #dadde1; border-bottom: 1px solid #dadde1; }
     .lc-img { aspect-ratio: 1.91 / 1; background: linear-gradient(135deg, #dbeafe, #93c5fd); display: grid; place-items: center; color: #1e3a8a; font-weight: 700; font-size: 18px; }
     .lc-body { background: #f0f2f5; padding: 10px 12px; display: grid; gap: 2px; }
@@ -73,16 +76,11 @@ export class FacebookPreviewComponent {
   readonly text = input.required<string>();
   readonly pageName = input('Your Page');
   readonly link = input<string | null | undefined>(null);
-  readonly imageUrl = input<string | null | undefined>(null);
-  /** A playable address when the post has a video; the picture then serves as its poster. */
-  readonly videoUrl = input<string | null | undefined>(null);
-  readonly altText = input('');
+  readonly media = input<PreviewMedia[]>([]);
+  readonly firstComment = input('');
   readonly isDemo = input(false);
 
   readonly expanded = signal(false);
-  // Resets whenever a new image URL comes in.
-  readonly imgFailed = linkedSignal(() => (this.imageUrl(), false));
-  readonly vidFailed = linkedSignal(() => (this.videoUrl(), false));
 
   // Facebook shows roughly the first 480 characters (or ~5 lines) before "See more".
   private static readonly CUTOFF = 480;

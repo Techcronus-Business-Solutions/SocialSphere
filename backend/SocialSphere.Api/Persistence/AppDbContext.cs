@@ -12,6 +12,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<AnalyticsRecord> AnalyticsRecords => Set<AnalyticsRecord>();
     public DbSet<SocialAccount> SocialAccounts => Set<SocialAccount>();
     public DbSet<PublishRecord> PublishRecords => Set<PublishRecord>();
+    public DbSet<ProfileChange> ProfileChanges => Set<ProfileChange>();
+    public DbSet<InboxMark> InboxMarks => Set<InboxMark>();
+    public DbSet<RemotePost> RemotePosts => Set<RemotePost>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
@@ -51,6 +54,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                     break;
                 case PublishRecord p when entry.State == EntityState.Added && p.CreatedAtUtc == default:
                     p.CreatedAtUtc = now;
+                    break;
+                case ProfileChange c when entry.State == EntityState.Added && c.CreatedAtUtc == default:
+                    c.CreatedAtUtc = now;
+                    break;
+                case InboxMark m when entry.State == EntityState.Added && m.CreatedAtUtc == default:
+                    m.CreatedAtUtc = now;
                     break;
             }
         }

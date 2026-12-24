@@ -54,6 +54,10 @@
 .plat-main { flex: 1; display: grid; gap: 6px; min-width: 0; }
 .plat-top { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
 
+.times { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.times li { display: grid; gap: 2px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 10px; background: #fbfafd; }
+.times strong { font-size: 1.1rem; }
+
 /* ---------- tables ---------- */
 .table-wrap { overflow-x: auto; }
 table.data { width: 100%; border-collapse: collapse; font-size: 0.92rem; }

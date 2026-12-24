@@ -1,172 +1,445 @@
+@let mail = legal.email;
+
 <section class="s-wide s-phero">
   <h1 class="s-h1">Privacy policy</h1>
-  <p class="meta">Last updated {{ updated }}</p>
 </section>
 
 <div class="s-wide layout">
   <nav class="toc" aria-label="On this page">
-    <a href="#short" [class.on]="current() === 'short'" (click)="go($event, 'short')">In short</a>
-    <a href="#collect" [class.on]="current() === 'collect'" (click)="go($event, 'collect')">What we collect</a>
-    <a href="#use" [class.on]="current() === 'use'" (click)="go($event, 'use')">How we use it</a>
-    <a href="#share" [class.on]="current() === 'share'" (click)="go($event, 'share')">Who we share it with</a>
-    <a href="#meta" [class.on]="current() === 'meta'" (click)="go($event, 'meta')">Your Facebook and Instagram connection</a>
-    <a href="#keep" [class.on]="current() === 'keep'" (click)="go($event, 'keep')">How long we keep it</a>
-    <a href="#choices" [class.on]="current() === 'choices'" (click)="go($event, 'choices')">Your choices</a>
-    <a href="#security" [class.on]="current() === 'security'" (click)="go($event, 'security')">Keeping it safe</a>
-    <a href="#storage" [class.on]="current() === 'storage'" (click)="go($event, 'storage')">Cookies and browser storage</a>
-    <a href="#children" [class.on]="current() === 'children'" (click)="go($event, 'children')">Children</a>
-    <a href="#changes" [class.on]="current() === 'changes'" (click)="go($event, 'changes')">Changes to this policy</a>
-    <a href="#contact" [class.on]="current() === 'contact'" (click)="go($event, 'contact')">Contact us</a>
+    @for (s of sections; track s.id) {
+      <a [href]="'#' + s.id" [class.on]="current() === s.id" (click)="go($event, s.id)">{{ s.label }}</a>
+    }
   </nav>
 
   <article class="doc">
     <p class="lede">
-      {{ appName }} helps you write, preview and schedule posts for Facebook and Instagram. This page explains what
-      information we keep to do that, who it is shared with, and the choices you have.
+      {{ appName }} helps a business write, schedule and publish posts for Facebook and Instagram, answer the people who write
+      to it there, and see how it is doing. This page explains what information we keep to do that, who else sees it, how long
+      we keep it, and how you can change or delete it.
+    </p>
+    <p>
+      It covers this website and the {{ appName }} app. In it, “we” means
+      {{ legal.company || 'the team that runs ' + appName }}. It doesn’t cover Meta or OpenAI, which have their own policies, and
+      we say below where they come in.
     </p>
 
     <section aria-labelledby="short">
       <h2 id="short">In short</h2>
       <ul>
-        <li>We keep what you give us (your account details) and what you make in SocialSphere (posts, pictures, stories and schedules).</li>
-        <li>We never see your Facebook or Instagram password. You connect with Facebook’s own login screen, and you can disconnect at any time.</li>
-        <li>We don’t sell your information and we don’t show advertising.</li>
-        <li>We share information only with the services needed to run SocialSphere, listed below.</li>
-        <li>You can delete your posts, pictures and connections yourself, and ask us to delete your whole account.</li>
+        <li>We keep what you give us (your account details) and what you make here (posts, pictures, stories and schedules).</li>
+        <li>We never see your Facebook or Instagram password. You approve access in Meta’s own window and can disconnect at any time.</li>
+        <li>
+          Reading comments, messages and statistics, and changing your Page, are off until you turn each one on. We show
+          comments and messages when you open them and don’t keep copies.
+        </li>
+        <li>
+          When you use the AI writer, the short brief you type is sent to OpenAI so it can write ideas. We don’t use your
+          content to train any AI of our own.
+        </li>
+        <li>We don’t sell your information, show advertising, or use advertising or tracking tools.</li>
+        <li>You can delete your posts, pictures, stories and connections yourself, and ask us to delete your whole account.</li>
       </ul>
+    </section>
+
+    <section aria-labelledby="glance">
+      <h2 id="glance">Your information at a glance</h2>
+      <p>The details of each row are further down this page.</p>
+      <div class="tw" tabindex="0" role="region" aria-label="Your information at a glance, scrolls sideways on small screens">
+        <table>
+          <caption class="s-sr">What we keep, why, who else gets it and for how long</caption>
+          <thead>
+            <tr>
+              <th scope="col">What</th>
+              <th scope="col">Why we keep it</th>
+              <th scope="col">Who else gets it</th>
+              <th scope="col">How long</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Account details: name, email, business name, time zone and plan</th>
+              <td data-label="Why we keep it">To sign you in and run your workspace.</td>
+              <td data-label="Who else gets it">Nobody.</td>
+              <td data-label="How long">Until your account is deleted.</td>
+            </tr>
+            <tr>
+              <th scope="row">Posts, stories, campaigns and schedules</th>
+              <td data-label="Why we keep it">To show your calendar and publish what you ask us to.</td>
+              <td data-label="Who else gets it">Meta, only for a post you publish.</td>
+              <td data-label="How long">Until you delete them or your account.</td>
+            </tr>
+            <tr>
+              <th scope="row">Pictures and videos you upload</th>
+              <td data-label="Why we keep it">To preview and post them.</td>
+              <td data-label="Who else gets it">Meta, only for something you publish or put on your Page.</td>
+              <td data-label="How long">While a post or story uses them. Uploads that nothing uses are removed the next time you add one, once they are a day old.</td>
+            </tr>
+            <tr>
+              <th scope="row">Your Facebook and Instagram connection</th>
+              <td data-label="Why we keep it">To publish for you and check that the connection still works.</td>
+              <td data-label="Who else gets it">Meta.</td>
+              <td data-label="How long">Until you disconnect or delete your account.</td>
+            </tr>
+            <tr>
+              <th scope="row">Comments and messages, if you turn them on</th>
+              <td data-label="Why we keep it">We don’t. We fetch them to show you, and send your answers.</td>
+              <td data-label="Who else gets it">Meta. OpenAI gets one only when you ask for a suggested answer to it.</td>
+              <td data-label="How long">Not kept. We keep a list of the ones you marked as done, without their text, until you disconnect.</td>
+            </tr>
+            <tr>
+              <th scope="row">Statistics, if you turn them on: daily totals, follower count, and the text and numbers of your published posts</th>
+              <td data-label="Why we keep it">To show how your posts do over time and when to post.</td>
+              <td data-label="Who else gets it">Nobody.</td>
+              <td data-label="How long">Up to about 13 months. Deleted straight away when you disconnect.</td>
+            </tr>
+            <tr>
+              <th scope="row">Changes you make to your Facebook Page</th>
+              <td data-label="Why we keep it">So you can see what changed and undo it.</td>
+              <td data-label="Who else gets it">Meta.</td>
+              <td data-label="How long">Until your account is deleted.</td>
+            </tr>
+            <tr>
+              <th scope="row">The brief you type into the AI writer</th>
+              <td data-label="Why we keep it">To write ideas for you. We keep only the posts and campaigns you save.</td>
+              <td data-label="Who else gets it">OpenAI.</td>
+              <td data-label="How long">With us, until you delete what you saved. OpenAI’s own terms apply to its copy.</td>
+            </tr>
+            <tr>
+              <th scope="row">Your publish history: each attempt, its result and a short preview of the text</th>
+              <td data-label="Why we keep it">So you can see what was sent and why a post failed.</td>
+              <td data-label="Who else gets it">Nobody.</td>
+              <td data-label="How long">Until your account is deleted.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <section aria-labelledby="collect">
       <h2 id="collect">What we collect</h2>
       <h3>Your account</h3>
       <p>
-        Your name, email address, business or organization name, time zone and the plan you chose. Your password is never
-        stored as you typed it. We keep only a scrambled (hashed) version that can’t be turned back into your password.
+        Your name, email address, the name of your business or organization, your time zone, the plan you chose and the
+        date you joined. We never store your password as you typed it. We keep only a scrambled (hashed) version that
+        can’t be turned back into your password.
       </p>
       <h3>What you create</h3>
       <p>
-        Campaigns, posts (text, hashtags, links), stories, the times you schedule them for, and a history of what was
-        published or practised. Pictures and videos you upload are stored so they can be previewed and posted.
+        Campaigns, posts (text, hashtags, links, picture descriptions, a first comment and the accounts you invite to share
+        a post), stories (their slides, text and stickers), the times you schedule things for, and the pictures and videos you
+        upload. We also keep a history of every publish attempt, with its result and a short preview of the text.
       </p>
       <h3>Your connected accounts</h3>
       <p>
-        When you connect Facebook or Instagram we keep the name and ID of the Page or Instagram account you chose, the
-        permissions you granted, and an access key that lets SocialSphere post on your behalf. The access key is stored
-        encrypted and is never sent back to your browser.
+        When you connect Facebook or Instagram we keep the name and ID of the Page and Instagram account you chose, the
+        permissions you granted, when we last checked the connection, and the access keys Meta gives us. The keys are stored
+        encrypted and are never sent back to your browser.
       </p>
+      <p>
+        That is all we need to publish for you. The rest depends on what you turn on, and each part is off until you do:
+      </p>
+      <ul>
+        <li>
+          <strong>Comments and messages.</strong> While the Inbox is open we fetch the newest ones from Facebook and Instagram and
+          show them to you, with the name of the person who wrote them. We don’t save them. If you mark one as done,
+          we save its ID and the time, not what it says.
+        </li>
+        <li>
+          <strong>Statistics.</strong> Daily totals such as reach, views and new followers, and for your published posts their
+          text, link, date and numbers, including posts you made in the Facebook or Instagram app. They are totals: we don’t get a
+          list of who saw or liked something.
+        </li>
+        <li>
+          <strong>Your Page and profile.</strong> We read your Page’s details to show them. When you change one, we keep the value
+          from before and after so that you can undo it. For Instagram, we keep the bio you are preparing until you clear it or disconnect.
+        </li>
+      </ul>
       <h3>Technical information</h3>
       <p>
-        Limited technical details such as the time of a request, your browser type and network address, so we can keep the
-        service secure, limit abuse and fix problems.
+        To limit repeated sign-up and sign-in attempts, the server briefly counts attempts per network address and per email
+        address. These counts are kept in memory and aren’t saved with your account. Our servers also keep ordinary operating
+        logs, for example that a publish failed and why, so we can find and fix problems. They don’t include your password or
+        access keys.
       </p>
       <h3>What we don’t collect</h3>
       <p>
-        Billing is in preview and no card or payment details are collected. We don’t ask for your Facebook or Instagram
-        password.
+        Card or payment details (billing is in preview, so nothing is charged). Your Facebook or Instagram password. Your
+        location or your contacts. A list of your followers. And although you can read and answer private messages here if you
+        turn that on, we don’t keep them.
       </p>
     </section>
 
     <section aria-labelledby="use">
-      <h2 id="use">How we use it</h2>
+      <h2 id="use">How we use it, and why</h2>
+      <h3>To give you the service you signed up for</h3>
       <ul>
-        <li>To run SocialSphere: show your posts and calendar, keep you signed in and apply your plan’s limits.</li>
-        <li>To publish the posts you ask us to publish, immediately or at the time you scheduled, to the accounts you connected.</li>
-        <li>To keep your connection working, for example by checking that it is still valid when you sign in.</li>
-        <li>To write suggestions when you use the AI tools.</li>
-        <li>To protect the service and to contact you about your account when we need to.</li>
+        <li>Show your posts and calendar, keep you signed in and apply your plan’s limits.</li>
+        <li>Publish the posts and stories you ask us to publish, now or at the time you scheduled, to the accounts you connected.</li>
+        <li>Show you comments and messages and send your answers, only when you press Send.</li>
+        <li>Show you statistics, and make the changes you ask for on your Page. Statistics are updated in the background about twice a day.</li>
+        <li>
+          Keep your connection working. A background check renews and tests your connection, so a scheduled post still goes
+          out while you are away.
+        </li>
+        <li>Write suggestions when you use the AI writer.</li>
       </ul>
+      <h3>To keep the service safe and working</h3>
+      <ul>
+        <li>Limit repeated sign-in and sign-up attempts, and find and fix problems.</li>
+        <li>Tell you about your account when we need to, for example about a security problem or a change to this policy. We won’t send you marketing email unless you ask for it.</li>
+      </ul>
+      <h3>Why we are allowed to</h3>
+      <p>
+        Mostly because you asked us to, by signing up and using the features. Connecting a Meta account and using the AI writer
+        are your choices, and you can stop either one at any time. Keeping the service secure is a legitimate interest of ours.
+        Where the law requires us to keep or hand over information, we do that too.
+      </p>
+      <h3>What we never do with it</h3>
+      <p>
+        We don’t sell it, use it for advertising, use it to profile people, or use it to train AI models. Information we receive
+        from Meta is used only for the features described on this page.
+      </p>
     </section>
 
     <section aria-labelledby="share">
       <h2 id="share">Who we share it with</h2>
-      <h3>Facebook and Instagram (Meta)</h3>
+      <p>This is the full list.</p>
+      <h3>Meta (Facebook and Instagram)</h3>
       <p>
-        When you connect an account and when you publish, we exchange information with Meta: we receive the details of the
-        Pages and Instagram accounts you choose to share, and we send the posts you publish. Meta’s own privacy policy
-        applies to what it does with that information.
+        When you connect an account we receive the details of the Pages and Instagram accounts you choose to share. When you
+        publish, answer someone or change your Page, we send Meta what you wrote and the pictures or videos you chose. Meta
+        handles that information under
+        <a href="https://www.facebook.com/privacy/policy/" target="_blank" rel="noopener">its own privacy policy</a>.
       </p>
-      <h3>The AI writing provider</h3>
+      <h3>OpenAI, for the AI writer</h3>
       <p>
-        When AI writing is switched on, the text you type into the AI tools (such as your topic, audience, tone, goal and
-        call to action) and any text you ask it to rewrite is sent to an AI provider, currently OpenAI, so it can write the
-        suggestion. We don’t send your email address, password, connected-account details or the rest of your posts.
+        When AI writing is switched on, the brief you type goes to OpenAI so it can write ideas. The next section says exactly
+        what is sent.
       </p>
-      <h3>Hosting and technical services</h3>
+      <h3>Hosting and database providers</h3>
       <p>
-        Companies that host and operate the servers and database SocialSphere runs on handle your information on our
-        behalf and only for that purpose.
+        The companies that run the servers and database {{ appName }} lives on store and process your information for us. They
+        may use it only to provide that service to us.
       </p>
       <h3>When the law requires it</h3>
-      <p>We may disclose information if the law requires it or to protect people’s safety or our rights.</p>
+      <p>We may disclose information if the law requires it, or to protect people’s safety or our legal rights.</p>
+      <p>We don’t share your information with advertisers, data brokers or analytics companies.</p>
+    </section>
+
+    <section aria-labelledby="ai">
+      <h2 id="ai">The AI writer</h2>
+      <p>
+        The AI writer is the one feature that sends your words to another company, so here is exactly what goes and what doesn’t.
+      </p>
+      <h3>What is sent to OpenAI</h3>
+      <ul>
+        <li>
+          The name of your business (your own name, if you haven’t entered a business name), the platform, and the topic,
+          audience, tone, goal, call to action, link and emoji choice you put in the brief.
+        </li>
+        <li>When you ask for a rewrite or a change, the text of the draft you are changing.</li>
+        <li>In the story maker, the text of the story’s slides and the instruction you type.</li>
+        <li>
+          When you ask for a suggested answer to a comment or message: that one comment or message, the name shown with it, the
+          text of the post it is under, and anything you add for the AI to mention. Nothing is sent until you ask, and never the
+          rest of a conversation.
+        </li>
+        <li>When you ask for ideas for your bio or description: what you typed about your business, and the text that is there now.</li>
+      </ul>
+      <h3>What is not sent</h3>
+      <p>
+        Your email address, your password, your Facebook and Instagram access keys, your other posts, your pictures and
+        videos, your statistics, and any comment or message you didn’t ask for help with.
+      </p>
+      <h3>What OpenAI does with it</h3>
+      <p>
+        We use OpenAI’s API. OpenAI’s terms say that content sent through its API is not used to train its models by default,
+        and that it may keep it for up to 30 days to check for misuse. Those are OpenAI’s terms, and
+        <a href="https://developers.openai.com/api/docs/guides/your-data" target="_blank" rel="noopener">its page about your data</a>
+        has the current wording. Please don’t put other people’s personal details, such as a customer’s name or phone number,
+        into a brief.
+      </p>
+      <h3>When it is off</h3>
+      <p>
+        If AI writing is switched off or can’t be reached, {{ appName }} uses a built-in writer and nothing is sent to an AI
+        provider. Every set of ideas says who wrote it, and nothing is posted until you choose to publish it.
+      </p>
     </section>
 
     <section aria-labelledby="meta">
       <h2 id="meta">Your Facebook and Instagram connection</h2>
       <p>
-        You choose which Page or Instagram account to connect, and you approve the permissions on Facebook’s own screen.
-        We use that access only to publish what you ask us to publish and to check that the connection still works. Click
-        <strong>Disconnect</strong> on the Social accounts page and the saved access key is removed straight away. You can
-        also remove SocialSphere from the business integrations or apps list in your Facebook settings, which ends its access
-        on Meta’s side.
+        You choose which Page and which Instagram account to connect, and you approve the permissions on Meta’s own screen, so
+        your password never reaches us. When you connect, we ask only to list your Pages, read the basic details of the Page and
+        account you pick, and publish posts to them.
       </p>
-    </section>
-
-    <section aria-labelledby="keep">
-      <h2 id="keep">How long we keep it</h2>
       <p>
-        We keep your account and what you created until you delete it or ask us to delete your account. Pictures and videos
-        you upload but never use in a post are cleared automatically after about a day. Deleting a post, story or picture
-        removes it from SocialSphere. Copies already published on Facebook or Instagram stay there until you delete them
-        on those services.
+        Comments, messages, statistics, changing your Page and deleting Instagram posts each need one more permission. We ask for
+        it when you press <strong>Turn on</strong> for that part, and not before. You can take any of them back in your Facebook
+        settings.
+      </p>
+      <h3>When you publish</h3>
+      <p>
+        A post to Facebook sends its text, pictures and videos to your Page. Instagram’s servers download the pictures and videos
+        themselves, and so do Facebook’s for a new profile picture. For that we make a temporary link to each file. It stops
+        working after about ten minutes, and anyone who has the link can open that one file until then.
+      </p>
+      <h3>Comments and messages</h3>
+      <p>
+        The people who write to you did not sign up with us, so we handle what they write as little as we can: we fetch it when you
+        open the Inbox, show it to you, and don’t save it. We never answer anyone by ourselves. If you wrote to a business that
+        uses {{ appName }} and have a question about what you wrote, please ask that business. You can also delete your comment on
+        Facebook or Instagram, and it is gone here too.
+      </p>
+      <h3>Disconnecting</h3>
+      <p>
+        Click <strong>Disconnect</strong> on the Social accounts page and we delete the saved access keys, that account’s
+        statistics, the bio you were preparing and your list of what is done straight away. To end access on Meta’s side as well, remove {{ appName }} from the business integrations or apps list in your Facebook
+        settings. Posts that were already published stay on Facebook and Instagram until you delete them there.
       </p>
     </section>
 
-    <section aria-labelledby="choices">
-      <h2 id="choices">Your choices</h2>
+    <section aria-labelledby="delete">
+      <h2 id="delete">Delete your information</h2>
+      <h3>Things you can delete yourself</h3>
+      <p>
+        Delete a post, story, campaign or picture in {{ appName }} and it is removed from your workspace straight away. Click
+        Disconnect on the Social accounts page to remove a connection and its statistics. A post that is live can be deleted from
+        Facebook or Instagram here too, and removing it only from {{ appName }} leaves it there.
+      </p>
+      <h3>Your whole account</h3>
+      <p>
+        @if (mail) {
+          Email <a [href]="'mailto:' + mail + '?subject=Delete my account'">{{ mail }}</a> from the address you signed up with,
+          and put “Delete my account” in the subject.
+        } @else {
+          Write to us using the contact details at the bottom of this page, from the address you signed up with, and put
+          “Delete my account” in the subject.
+        }
+        We will check that it is you, then delete your account and everything in it: your details, posts, pictures, stories,
+        schedules, statistics, publish history, Page change history and saved connections. We aim to finish within 30 days and will tell you when it is done.
+      </p>
+      <h3>What can stay</h3>
       <ul>
-        <li>Change or delete your posts, stories, pictures and campaigns whenever you like.</li>
-        <li>Disconnect Facebook or Instagram at any time.</li>
-        <li>Ask us for a copy of the information we hold about you, to correct it, or to delete your account and everything in it.</li>
-        <li>Depending on where you live, you may have further rights over your information, such as objecting to certain uses or complaining to your data protection authority.</li>
+        <li>Posts already published on Facebook or Instagram. Delete those on those services.</li>
+        <li>Content OpenAI may still hold for up to 30 days under its own terms.</li>
+        <li>Anything the law requires us to keep, and only for as long as it requires.</li>
       </ul>
+      <h3>If you came here from Facebook or Instagram</h3>
+      <p>
+        Removing {{ appName }} in your Facebook settings ends its access to your Page and Instagram account, but it doesn’t
+        delete what we hold. To have that deleted, follow the steps above.
+      </p>
     </section>
 
-    <section aria-labelledby="security">
-      <h2 id="security">Keeping it safe</h2>
+    <section aria-labelledby="rights">
+      <h2 id="rights">Your rights</h2>
+      <p>Wherever you live, you can ask us to:</p>
+      <ul>
+        <li>tell you what we hold about you and give you a copy;</li>
+        <li>correct anything that is wrong;</li>
+        <li>delete your information;</li>
+        <li>stop a use that rests on your choice, which you can also do yourself by disconnecting an account or not using the AI writer.</li>
+      </ul>
+      <p>Depending on where you live, the law may give you more:</p>
+      <ul>
+        <li>
+          <strong>European Economic Area, United Kingdom and Switzerland.</strong> You can also object to or restrict how we
+          use your information, ask for a portable copy, and complain to your data protection authority.
+        </li>
+        <li>
+          <strong>India.</strong> You can access, correct and erase your information, name someone to act for you if you
+          can’t, and have a complaint answered. If we haven’t resolved it, you may take it to the Data Protection Board of India
+          where the law gives you that route.
+        </li>
+        <li>
+          <strong>California and other US states.</strong> You can ask what we hold, and ask us to delete or correct it. We don’t
+          sell your information or share it for advertising, so there is nothing to opt out of, and we won’t treat you worse for
+          asking.
+        </li>
+      </ul>
+      <h3>How to ask</h3>
       <p>
-        Passwords are stored hashed, connection keys are stored encrypted, and you sign in with a time-limited session. No
-        system is perfectly secure, so we also ask you to use a strong password and to tell us promptly if you think someone
-        else has access to your account.
+        Write to us as described under
+        <a href="#contact" (click)="go($event, 'contact')">Contact us</a>, from the email address on your account. It is free. We
+        may ask for proof that it is you, and we aim to reply within 30 days. If we can’t do what you ask, for example because
+        the law says we must keep something, we will tell you why.
+      </p>
+    </section>
+
+    <section aria-labelledby="safe">
+      <h2 id="safe">Keeping it safe</h2>
+      <ul>
+        <li>Passwords are stored hashed, and access keys are encrypted before they are saved and never sent back to your browser.</li>
+        <li>Connections to {{ appName }} are encrypted (HTTPS), and your sign-in is a time-limited session.</li>
+        <li>Too many wrong passwords for one email address pause sign-in for a few minutes, and sign-ups from one network are limited.</li>
+        <li>What you create is shown only to you when you are signed in.</li>
+        <li>The temporary links Meta uses to download a picture or video are signed and expire within minutes.</li>
+      </ul>
+      <p>
+        If a security problem affects your information, we will tell you without unnecessary delay and tell the authorities where
+        the law says we must. No system is perfectly secure, so please use a strong password and tell us promptly if you think
+        someone else has access to your account.
+      </p>
+    </section>
+
+    <section aria-labelledby="where">
+      <h2 id="where">Where it is processed</h2>
+      <p>
+        {{ appName }} runs on servers provided by our hosting company. Meta and OpenAI process information in the countries where
+        they operate, which include the United States. When information crosses a border we use providers that offer the
+        protections the law asks for, such as standard contractual clauses.
       </p>
     </section>
 
     <section aria-labelledby="storage">
       <h2 id="storage">Cookies and browser storage</h2>
+      <ul>
+        <li>{{ appName }} sets no cookies.</li>
+        <li>
+          It keeps your sign-in in your browser’s local storage so that refreshing the page doesn’t sign you out. Signing out
+          removes it.
+        </li>
+        <li>While you are in Meta’s window, your browser remembers which page to bring you back to. It forgets it when you return.</li>
+        <li>
+          The email address you type into the “Start free” box stays in your browser’s memory until you create your account. It is
+          not sent or saved before that.
+        </li>
+        <li>This website uses no analytics, advertising or tracking tools, and loads no scripts or fonts from other companies.</li>
+      </ul>
       <p>
-        SocialSphere keeps your sign-in session in your browser’s storage so a page refresh doesn’t sign you out. It
-        doesn’t use advertising or tracking cookies.
+        Because we don’t track you, there is nothing to opt out of, and browser signals such as Do Not Track need no action.
       </p>
     </section>
 
     <section aria-labelledby="children">
       <h2 id="children">Children</h2>
-      <p>SocialSphere is made for businesses and organizations, and isn’t meant for children.</p>
+      <p>
+        {{ appName }} is made for businesses and organizations and for adults aged 18 or over. It isn’t meant for children. If you
+        think a child has given us information, tell us and we will delete it.
+      </p>
     </section>
 
     <section aria-labelledby="changes">
       <h2 id="changes">Changes to this policy</h2>
       <p>
-        If we change this policy we will update the date at the top of this page and, for important changes, tell you in
-        SocialSphere or by email.
+        The latest version of this policy is always on this page. If we make an important change, we will tell you in
+        {{ appName }} or by email.
       </p>
     </section>
 
     <section aria-labelledby="contact">
       <h2 id="contact">Contact us</h2>
-      @if (contactEmail) {
-        <p>Questions, or a request about your information? Email <a [href]="'mailto:' + contactEmail">{{ contactEmail }}</a>.</p>
+      @if (legal.company || legal.address || mail || legal.officer) {
+        <address class="who">
+          @if (legal.company) { <strong>{{ legal.company }}</strong> }
+          @if (legal.address) { <span class="addr">{{ legal.address }}</span> }
+          @if (mail) { <span>Email: <a [href]="'mailto:' + mail">{{ mail }}</a></span> }
+          @if (legal.officer) { <span>Privacy contact: {{ legal.officer }}</span> }
+        </address>
+        <p>Write to us with a question, a request about your information, or a complaint.</p>
       } @else {
-        <p>For questions or requests about your information, contact the team that runs this SocialSphere service.</p>
+        <p>For questions, requests about your information or complaints, contact the team that runs this {{ appName }} service.</p>
       }
     </section>
   </article>

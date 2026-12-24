@@ -1,6 +1,6 @@
 <section class="s-wide s-phero">
-  <h1 class="s-h1">Everything between the idea and the post</h1>
-  <p class="s-lead">One place to write, preview, schedule and keep track of your Facebook and Instagram posts.</p>
+  <h1 class="s-h1">From the first idea to the last comment</h1>
+  <p class="s-lead">One place to write and publish, answer the people who comment and message, and keep your Page up to date. Built for the owner who does the posting too.</p>
 </section>
 
 <nav class="subnav" aria-label="On this page">
@@ -18,19 +18,52 @@
     <div class="ftxt">
       <span class="ficon" aria-hidden="true"><span class="material-symbols-outlined s-i">{{ f.icon }}</span></span>
       <h2 class="s-h2 fh" [id]="f.id + '-t'" sReveal>{{ f.title }}</h2>
+      @if (f.badge) {
+        <p class="badge"><span class="material-symbols-outlined s-i" aria-hidden="true">info</span>{{ f.badge }}</p>
+      }
       <p class="s-lead" sReveal [delay]="60">{{ f.lead }}</p>
       <ul class="s-ticks" sReveal [delay]="120">
         @for (p of f.points; track p) {
           <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>{{ p }}</span></li>
         }
       </ul>
-      <a class="s-link" routerLink="/register">Try it free</a>
+      <div class="acts">
+        <a class="s-link" routerLink="/register">Try it free</a>
+        @if (f.link; as l) {
+          <a class="s-link quiet" [routerLink]="l.path" [fragment]="l.fragment">{{ l.label }}</a>
+        }
+      </div>
     </div>
     <div class="fpic" sParallax="0.035">
       <div sReveal="tilt"><s-shot [name]="f.shot" [tilt]="3" sizes="(min-width: 64rem) 55vw, 100vw" /></div>
     </div>
   </section>
 }
+
+<section class="s-sec s-wide" aria-labelledby="fit-t">
+  <div class="s-head-block">
+    <h2 class="s-h2" id="fit-t" sReveal>Is SocialSphere right for you?</h2>
+    <p class="s-lead" sReveal [delay]="80">It is built for one business at a time. Here is an honest list, so you know before you sign up.</p>
+  </div>
+  <div class="fit">
+    <article class="fitbox yes s-glass" sReveal="rise">
+      <h3 class="s-h3"><span class="material-symbols-outlined s-i" aria-hidden="true">thumb_up</span>A good fit if</h3>
+      <ul class="s-ticks">
+        @for (t of fit.good; track t) {
+          <li><span class="material-symbols-outlined s-i" aria-hidden="true">check_circle</span><span>{{ t }}</span></li>
+        }
+      </ul>
+    </article>
+    <article class="fitbox no s-glass" sReveal="rise" [delay]="110">
+      <h3 class="s-h3"><span class="material-symbols-outlined s-i" aria-hidden="true">do_not_disturb_on</span>Not the right tool yet if</h3>
+      <ul class="s-ticks">
+        @for (t of fit.notYet; track t) {
+          <li><span class="material-symbols-outlined s-i" aria-hidden="true">remove_circle</span><span>{{ t }}</span></li>
+        }
+      </ul>
+    </article>
+  </div>
+</section>
 
 <section class="s-sec s-wide" aria-labelledby="more-t">
   <div class="s-head-block">

@@ -15,6 +15,8 @@ public sealed class ContentController(
     IOptions<PublishingOptions> publishing,
     IWebHostEnvironment env) : ControllerBase
 {
+    private const int ServerVersion = 1;
+
     [HttpPost("publish")]
     public async Task<ActionResult<PublishResultDto>> Publish(PublishRequest req, CancellationToken ct)
     {
@@ -31,5 +33,5 @@ public sealed class ContentController(
     [HttpGet("system/status")]
     public SystemStatusDto System() =>
         new(meta.Value.LivePublishingEnabled, meta.Value.GraphApiVersion, meta.Value.HasAppCredentials, env.EnvironmentName,
-            publishing.Value.BackgroundEnabled, publishing.Value.EffectivePollSeconds, meta.Value.EffectivePublicBaseUrl is not null);
+            publishing.Value.BackgroundEnabled, publishing.Value.EffectivePollSeconds, meta.Value.EffectivePublicBaseUrl is not null, !string.IsNullOrWhiteSpace(meta.Value.LoginConfigId), ServerVersion);
 }

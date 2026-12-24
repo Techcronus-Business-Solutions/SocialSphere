@@ -27,11 +27,38 @@ public sealed class MetaOptions
 
     public int TimeoutSeconds { get; set; } = 20;
 
+    /// <summary>Where Meta takes video files (Meta__UploadBaseUrl). Only changed for testing.</summary>
+    public string UploadBaseUrl { get; set; } = "https://rupload.facebook.com";
+
+    /// <summary>How long to wait for Instagram to prepare a video before giving up, in seconds (Meta__VideoWaitSeconds). 10 minutes by default.</summary>
+    public int VideoWaitSeconds { get; set; } = 600;
+
+    /// <summary>Check on a video every this many seconds instead of the usual "often at first, then less" (Meta__PollSeconds). For testing.</summary>
+    public int? PollSeconds { get; set; }
+
+    /// <summary>
+    /// Which optional features people may turn on for their accounts, separated by commas (Meta__Features): comments, messages,
+    /// profile, cover, insights, delete. Each one asks Facebook for more permissions. Before other businesses can use a feature,
+    /// Meta has to approve its permissions for your app, so list only the approved ones once real customers sign up. Empty means none.
+    /// </summary>
+    public string Features { get; set; } = "comments,messages,profile,cover,insights,delete";
+
+    public bool Offers(string feature) =>
+        Features.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Contains(feature, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// How often, in hours, the server re-checks every saved Facebook token and renews the ones that are running out
     /// (Meta__TokenCheckHours). 0 turns the background check off. The check on sign-in stays on either way.
     /// </summary>
     public int TokenCheckHours { get; set; } = 6;
+
+    /// <summary>
+    /// How old, in hours, an account's statistics may get before the server fetches them again (Meta__StatsHours). 12 by default,
+    /// 0 fetches them only when somebody presses "Update now".
+    /// </summary>
+    public int StatsHours { get; set; } = 12;
+
+    public int EffectiveStatsHours => Math.Clamp(StatsHours, 0, 168);
 
     /// <summary>A token that stops working within this many days is renewed (Meta__RenewBeforeDays).</summary>
     public int RenewBeforeDays { get; set; } = 14;

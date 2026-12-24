@@ -17,13 +17,14 @@ namespace SocialSphere.Api.Services.Media;
 /// Anyone who has the link can watch that one file until it expires, so treat it like any other private link.
 ///
 /// The same kind of ticket also makes the short-lived public link Instagram needs to download a picture
-/// (<see cref="IssueImageLink"/>). Those are signed with a third key, so a video-play ticket can never be used as a
-/// picture link or the other way round, and they last a different time.
+/// (<see cref="IssueImageLink"/>) or, when it can't be sent directly, a video (<see cref="IssueVideoLink"/>). Each kind is
+/// signed with its own key, so one kind of ticket can never be used as another, and they last a different time.
 /// </summary>
 public sealed class MediaTicketService
 {
     private readonly byte[] _key;
     private readonly byte[] _imageKey;
+    private readonly byte[] _videoKey;
     private readonly TimeProvider _time;
     private readonly TimeSpan _lifetime;
     private readonly TimeSpan _imageLifetime;
@@ -38,6 +39,7 @@ public sealed class MediaTicketService
         // A different key from the one that signs login tokens, so one can never stand in for the other.
         _key = SHA256.HashData(Encoding.UTF8.GetBytes("socialsphere-media-ticket|" + signing));
         _imageKey = SHA256.HashData(Encoding.UTF8.GetBytes("socialsphere-media-public-image|" + signing));
+        _videoKey = SHA256.HashData(Encoding.UTF8.GetBytes("socialsphere-media-public-video|" + signing));
         _time = time;
     }
 
@@ -51,6 +53,11 @@ public sealed class MediaTicketService
 
     /// <summary>The user and picture a public link was issued for, or null if it is forged, damaged, out of date, or not a picture link.</summary>
     public (Guid UserId, string Name)? VerifyImageLink(string? ticket) => VerifyWith(_imageKey, ticket);
+
+    /// <summary>A short-lived ticket for one video, to put in the public link Instagram downloads it from.</summary>
+    public (string Ticket, DateTimeOffset ExpiresAt) IssueVideoLink(Guid userId, string name) => IssueWith(_videoKey, _imageLifetime, userId, name);
+
+    public (Guid UserId, string Name)? VerifyVideoLink(string? ticket) => VerifyWith(_videoKey, ticket);
 
     private (string Ticket, DateTimeOffset ExpiresAt) IssueWith(byte[] key, TimeSpan lifetime, Guid userId, string name)
     {

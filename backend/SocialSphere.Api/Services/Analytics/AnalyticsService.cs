@@ -12,7 +12,7 @@ namespace SocialSphere.Api.Services.Analytics;
 /// Builds the analytics for the signed-in user. Everything is read from the user's own rows and summed in memory
 /// (a few hundred rows at most), so the rules are easy to read and the same code feeds the Growth Advisor.
 /// </summary>
-public sealed class AnalyticsService(AppDbContext db, CurrentUser current, TimeProvider time)
+public sealed class AnalyticsService(AppDbContext db, CurrentUser current, StatsSync stats, StatsJobs jobs, TimeProvider time)
 {
     public static readonly IReadOnlyList<int> AllowedDays = [7, 14, 30];
 
@@ -37,6 +37,10 @@ public sealed class AnalyticsService(AppDbContext db, CurrentUser current, TimeP
             .Select(a => new Row(a.Date, a.Platform, a.PostId, a.Reach, a.Impressions, a.Engagements, a.Likes, a.Comments,
                 a.Shares, a.Saves, a.Clicks, a.FollowersGained, a.IsSample))
             .ToListAsync(ct);
+
+        // Real numbers and sample numbers are never mixed: as soon as there are real ones, the samples are left out.
+        var real = loaded.Any(r => !r.IsSample) || await db.RemotePosts.AnyAsync(p => p.UserId == uid && p.HasNumbers, ct);
+        if (real) loaded = loaded.Where(r => !r.IsSample).ToList();
 
         var rows = platform is { } only ? loaded.Where(r => r.Platform == only).ToList() : loaded;
         var account = rows.Where(r => r.PostId == null).ToList();
@@ -73,14 +77,18 @@ public sealed class AnalyticsService(AppDbContext db, CurrentUser current, TimeP
             .Select(r => new DailyPointDto(r.Date, r.Platform, r.Reach, r.Impressions, r.Engagements, r.Clicks, r.FollowersGained))
             .ToList();
 
-        var (posts, withoutData) = await TopPostsAsync(uid, platform, rows, zone, from, to, ct);
+        var remote = real ? await RemoteAsync(uid, platform, zone, from, to, ct) : null;
+        var (posts, withoutData) = remote is null
+            ? await TopPostsAsync(uid, platform, rows, zone, from, to, ct)
+            : (remote.Top, remote.All - remote.Top.Count);
 
         return new AnalyticsDto(
             TimeZone: TimeZones.IanaId(zone),
             From: from, To: to, Days: days, Platform: platform,
             HasData: currentRows.Count > 0,
             LatestDataDate: latest,
-            IsStale: latest is { } l && l < yesterday,
+            // Meta needs up to two days to finish counting, so real numbers are only old after that.
+            IsStale: latest is { } l && l < (real ? yesterday.AddDays(-2) : yesterday),
             IsSample: currentRows.Count > 0 && currentRows.All(r => r.IsSample),
             IncludesSample: currentRows.Any(r => r.IsSample) && !currentRows.All(r => r.IsSample),
             Totals: totals,
@@ -94,9 +102,71 @@ public sealed class AnalyticsService(AppDbContext db, CurrentUser current, TimeP
             Weekdays: Weekdays(currentRows),
             TopPosts: posts,
             PublishedPosts: posts.Count + withoutData,
-            PublishedPostsWithoutData: withoutData,
-            GeneratedAtUtc: new DateTimeOffset(nowUtc, TimeSpan.Zero));
+            PublishedPostsWithoutData: remote is null ? withoutData : remote.WithoutNumbers,
+            GeneratedAtUtc: new DateTimeOffset(nowUtc, TimeSpan.Zero),
+            Mix: remote?.Mix ?? new ReactionMixDto(totals.Likes, totals.Comments, totals.Shares, totals.Saves, false),
+            BestTimes: remote?.BestTimes ?? [],
+            Channels: await stats.ChannelsAsync(ct),
+            Updating: jobs.IsRunning(uid));
     }
+
+    private sealed record Remote(List<TopPostDto> Top, int All, int WithoutNumbers, ReactionMixDto Mix, IReadOnlyList<BestTimeDto> BestTimes);
+
+    /// <summary>What the posts on the real accounts say: the best ones, how people reacted, and the times of day that worked.</summary>
+    private async Task<Remote> RemoteAsync(Guid uid, SocialPlatform? platform, TimeZoneInfo zone, DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var all = await db.RemotePosts.Where(p => p.UserId == uid).ToListAsync(ct);
+        if (platform is { } only) all = all.Where(p => p.Platform == only).ToList();
+
+        // The days in the numbers end at midnight Pacific time, which is later than midnight here for most people, so the newest
+        // posts are included up to now.
+        var startUtc = TimeZones.ToUtc(from, TimeOnly.MinValue, zone);
+        var period = all.Where(p => p.PublishedAtUtc >= startUtc && (to >= TimeZones.LocalDate(time.GetUtcNow().UtcDateTime, zone).AddDays(-3) || TimeZones.LocalDate(p.PublishedAtUtc, zone) <= to)).ToList();
+
+        var ids = period.Where(p => p.PostId != null).Select(p => p.PostId!.Value).ToList();
+        var ours = (await db.Posts.Where(p => p.UserId == uid && ids.Contains(p.Id)).ToListAsync(ct)).ToDictionary(p => p.Id);
+        var campaigns = (await db.Campaigns.Where(c => c.UserId == uid).Select(c => new { c.Id, c.Name }).ToListAsync(ct)).ToDictionary(c => c.Id, c => c.Name);
+
+        var top = period.Where(p => p.HasNumbers || Reactions(p) > 0)
+            .OrderByDescending(Reactions).ThenByDescending(p => p.Reach).ThenByDescending(p => p.PublishedAtUtc)
+            .Take(12)
+            .Select(p =>
+            {
+                var post = p.PostId is { } id ? ours.GetValueOrDefault(id) : null;
+                return new TopPostDto(post?.Id, p.Id, p.Kind, p.Permalink, p.Platform, post is null || string.IsNullOrWhiteSpace(post.Hook) ? null : post.Hook.Trim(),
+                    Snippet(post?.Caption ?? p.Text, 160), MediaStore.ValidImageOrNull(post?.ImagePath), post?.ImageAltText,
+                    post?.CampaignId is { } cid && campaigns.TryGetValue(cid, out var name) ? name : null,
+                    new DateTimeOffset(DateTime.SpecifyKind(p.PublishedAtUtc, DateTimeKind.Utc)), !string.IsNullOrWhiteSpace(post?.CallToAction),
+                    post?.Hashtags.Count ?? p.Text.Count(c => c == '#'),
+                    new MetricTotalsDto(p.Reach, p.Views, Reactions(p), p.Likes, p.Comments, p.Shares, p.Saves, p.Clicks, 0, Rate(Reactions(p), p.Reach)), false);
+            })
+            .ToList();
+
+        var mix = new ReactionMixDto(period.Sum(p => p.Likes), period.Sum(p => p.Comments), period.Sum(p => p.Shares), period.Sum(p => p.Saves), true);
+        return new Remote(top, period.Count, period.Count(p => !p.HasNumbers), mix, BestTimes(all, zone));
+    }
+
+    /// <summary>
+    /// Three-hour parts of the day whose posts got clearly more engagement than the average post. Says nothing with fewer than
+    /// eight posts, or for a part of the day with fewer than two: that would be guessing.
+    /// </summary>
+    private static List<BestTimeDto> BestTimes(List<RemotePost> all, TimeZoneInfo zone)
+    {
+        var posts = all.Where(p => p.HasNumbers && p.Kind != "story").ToList();
+        if (posts.Count < 8) return [];
+        var average = posts.Average(Reactions);
+        if (average <= 0) return [];
+        return posts
+            .GroupBy(p => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(p.PublishedAtUtc, DateTimeKind.Utc), zone).Hour / 3 * 3)
+            .Where(g => g.Count() >= 2)
+            .Select(g => new BestTimeDto(g.Key, g.Key + 3, g.Count(), Math.Round(g.Average(Reactions), 1), Math.Round((g.Average(Reactions) / average - 1) * 100)))
+            .Where(b => b.Lift >= 5)
+            .OrderByDescending(b => b.Lift)
+            .Take(3)
+            .ToList();
+    }
+
+    private static int Reactions(RemotePost p) => p.Likes + p.Comments + p.Shares + p.Saves;
 
     // ---------- pieces ----------
 
@@ -124,6 +194,9 @@ public sealed class AnalyticsService(AppDbContext db, CurrentUser current, TimeP
             if (!perPost.TryGetValue(p.Id, out var metrics)) continue;
             result.Add(new TopPostDto(
                 PostId: p.Id,
+                RemoteId: null,
+                Kind: "photo",
+                Link: null,
                 Platform: p.Platform,
                 Hook: string.IsNullOrWhiteSpace(p.Hook) ? null : p.Hook.Trim(),
                 Caption: Snippet(p.Caption, 160),

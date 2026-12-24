@@ -27,7 +27,7 @@ export class HomePage implements OnDestroy {
   protected readonly faq = FAQ.filter((q) =>
     ['Do I need a card to sign up?', 'Will SocialSphere post without asking me?', 'Do you see my Facebook or Instagram password?', 'How does the AI writing work?', 'Can I post stories and videos?'].includes(q.q),
   );
-  protected readonly verbs = ['Write', 'Preview', 'Schedule', 'Publish', 'Plan stories', 'Fill the week'];
+  protected readonly verbs = ['Write', 'Preview', 'Schedule', 'Publish', 'Tell a story', 'Answer', 'See what works'];
 
   /** Which screen of the tour is open, and whether it moves on by itself. */
   protected readonly active = signal(0);

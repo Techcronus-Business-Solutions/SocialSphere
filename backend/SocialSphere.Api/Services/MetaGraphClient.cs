@@ -10,9 +10,10 @@ namespace SocialSphere.Api.Services;
 
 /// <summary>
 /// Thin wrapper over the Meta Graph API. Tokens are sent in the Authorization header (not the
-/// query string) so they never end up in HttpClient request logs.
+/// query string) so they never end up in HttpClient request logs. This file holds signing in, tokens and the plumbing; posting is in
+/// MetaGraphClient.Publishing.cs, Page details in .Profile.cs, comments and messages in .Inbox.cs and numbers in .Insights.cs.
 /// </summary>
-public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> options, ILogger<MetaGraphClient> logger)
+public sealed partial class MetaGraphClient(HttpClient http, IOptions<MetaOptions> options, ILogger<MetaGraphClient> logger)
 {
     private readonly MetaOptions _o = options.Value;
 
@@ -20,7 +21,27 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
     private static readonly TimeSpan UploadTimeout = TimeSpan.FromSeconds(120);
 
     /// <param name="Unreachable">True when the call failed because Meta couldn't be reached, not because Meta said no.</param>
-    public sealed record GraphResult(bool Ok, JsonElement? Body, string? Error, bool Unreachable = false);
+    /// <param name="MaybeSent">True when the connection was lost after the request may already have arrived, so Meta may have acted on it.</param>
+    /// <param name="Code">Meta's error code, or 0.</param>
+    /// <param name="Subcode">Meta's error subcode, or 0.</param>
+    public sealed record GraphResult(bool Ok, JsonElement? Body, string? Error, bool Unreachable = false, bool MaybeSent = false, int Code = 0, int Subcode = 0)
+    {
+        /// <summary>Meta's error code 10, and the 200s: the login didn't grant a permission this call needs.</summary>
+        public bool PermissionDenied => !Ok && (Code == 10 || Code is >= 200 and <= 299);
+
+        public string? Text(string name) => Body is { ValueKind: JsonValueKind.Object } b && b.TryGetProperty(name, out var v) ? AsText(v) : null;
+    }
+
+    /// <summary>What a request is trying to do, so an error can be explained in the right words.</summary>
+    public enum Act { Read, Post, Change, Delete, Comment, Message, Numbers }
+
+    /// <summary>A text or number value as text, or null for anything else.</summary>
+    internal static string? AsText(JsonElement v) => v.ValueKind switch
+    {
+        JsonValueKind.String => v.GetString(),
+        JsonValueKind.Number => v.GetRawText(),
+        _ => null
+    };
 
     /// <summary>What Meta says about a token. <c>Unknown</c> means we couldn't tell (offline, rate limited), which is not the same as expired.</summary>
     public enum TokenState { Valid, Invalid, Unknown }
@@ -177,7 +198,7 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
     {
         var fields = includeInstagram ? "id,name,access_token,instagram_business_account{id,username}" : "id,name,access_token";
         var res = await GetAsync($"me/accounts?fields={fields}&limit=100", userToken, ct);
-        if (!res.Ok) return new PagesResult(false, [], res.Error, res.Unreachable, IsPermissionError(res));
+        if (!res.Ok) return new PagesResult(false, [], res.Error, res.Unreachable, res.PermissionDenied);
 
         var pages = new List<FacebookPage>();
         if (res.Body!.Value.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
@@ -257,15 +278,8 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
                 "Facebook didn't give SocialSphere access to that Page. Make sure you manage the Page, then reconnect and keep every permission switched on.", false);
     }
 
-    /// <summary>Meta's error code 10, and the 200s, mean the login didn't grant a permission the call needs.</summary>
-    private static bool IsPermissionError(GraphResult r) =>
-        r.Body is { } b && b.TryGetProperty("error", out var e) && e.TryGetProperty("code", out var c) &&
-        c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var code) && (code == 10 || code is >= 200 and <= 299);
-
     /// <summary>Meta's error code 190 means the token itself is expired, revoked or malformed.</summary>
-    private static bool IsTokenError(GraphResult r) =>
-        r.Body is { } b && b.TryGetProperty("error", out var e) && e.TryGetProperty("code", out var c) &&
-        c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var code) && code == 190;
+    private static bool IsTokenError(GraphResult r) => r.Code == 190;
 
     /// <summary>A Unix-seconds field from debug_token. Meta writes 0 for "never", which comes back as null.</summary>
     private static DateTimeOffset? UnixTime(JsonElement data, string name) =>
@@ -273,124 +287,65 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
             ? DateTimeOffset.FromUnixTimeSeconds(s)
             : null;
 
-    // ---------- Publishing ----------
-
-    public async Task<GraphResult> PublishFacebookAsync(string pageId, string token, string message, string? link, string? imageUrl, CancellationToken ct)
-    {
-        if (!string.IsNullOrWhiteSpace(imageUrl))
-        {
-            var photoForm = new Dictionary<string, string> { ["url"] = imageUrl, ["caption"] = AppendLink(message, link) };
-            return await PostFormAsync($"{Uri.EscapeDataString(pageId)}/photos", token, photoForm, ct);
-        }
-
-        var form = new Dictionary<string, string> { ["message"] = message };
-        if (!string.IsNullOrWhiteSpace(link)) form["link"] = link;
-        return await PostFormAsync($"{Uri.EscapeDataString(pageId)}/feed", token, form, ct);
-    }
-
-    /// <summary>
-    /// Posts a picture stored by SocialSphere by uploading its bytes to the Page's photos edge (multipart form data), so
-    /// Meta never has to fetch it from this machine and no public image address is needed.
-    /// </summary>
-    public async Task<GraphResult> PublishFacebookPhotoFileAsync(string pageId, string token, string message, string? link,
-        string filePath, string contentType, CancellationToken ct)
-    {
-        FileStream stream;
-        try { stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return new GraphResult(false, null, "We couldn't read the picture. Please upload it again in the composer.");
-        }
-
-        var file = new StreamContent(stream);
-        file.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-        var form = new MultipartFormDataContent
-        {
-            { new StringContent(AppendLink(message, link), Encoding.UTF8), "caption" },
-            { new StringContent("true"), "published" },
-            { file, "source", Path.GetFileName(filePath) },
-        };
-
-        var req = new HttpRequestMessage(HttpMethod.Post, WithProof(Url($"{Uri.EscapeDataString(pageId)}/photos"), token)) { Content = form };
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        // Disposing the request disposes the form and the open file with it.
-        return await SendAsync(req, ct, UploadTimeout);
-    }
-
-    /// <summary>Two-step Instagram content publishing: create a media container, then publish it.</summary>
-    public async Task<GraphResult> PublishInstagramAsync(string igUserId, string token, string caption, string imageUrl, CancellationToken ct)
-    {
-        var id = Uri.EscapeDataString(igUserId);
-        var container = await PostFormAsync($"{id}/media",
-            token, new Dictionary<string, string> { ["image_url"] = imageUrl, ["caption"] = caption }, ct, "Instagram");
-        if (!container.Ok) return WithDownloadHint(container);
-
-        var creationId = container.Body!.Value.GetProperty("id").GetString()!;
-
-        // Image containers are usually ready immediately; poll briefly just in case.
-        for (var i = 0; i < 5; i++)
-        {
-            var status = await GetAsync($"{Uri.EscapeDataString(creationId)}?fields=status_code", token, ct, "Instagram");
-            var code = status.Ok && status.Body!.Value.TryGetProperty("status_code", out var sc) ? sc.GetString() : null;
-            if (code is "FINISHED" or null) break;
-            if (code is "ERROR" or "EXPIRED")
-            {
-                logger.LogWarning("Instagram could not process the picture (container status {Status}).", code);
-                return new GraphResult(false, null, "Instagram couldn't process this picture. Try a different JPEG picture.");
-            }
-            await Task.Delay(TimeSpan.FromSeconds(2), ct);
-        }
-
-        return await PostFormAsync($"{id}/media_publish",
-            token, new Dictionary<string, string> { ["creation_id"] = creationId }, ct, "Instagram");
-    }
-
-    /// <summary>The web address of a published Instagram post, or null if Meta doesn't give one. Never fails the publish.</summary>
-    public async Task<string?> GetInstagramPermalinkAsync(string mediaId, string token, CancellationToken ct)
-    {
-        var res = await GetAsync($"{Uri.EscapeDataString(mediaId)}?fields=permalink", token, ct);
-        return res.Ok && res.Body!.Value.TryGetProperty("permalink", out var p) && p.ValueKind == JsonValueKind.String &&
-               Uri.TryCreate(p.GetString(), UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps
-            ? u.AbsoluteUri
-            : null;
-    }
-
-    /// <summary>
-    /// Meta answers with error code 9004 (and subcodes 2207052 or 2207003) when Instagram couldn't download the picture
-    /// from the address it was given. That is nearly always a tunnel that stopped or a Meta__PublicBaseUrl that's out of
-    /// date. The customer gets a plain sentence (see FriendlyError); the person running the server gets the cause here.
-    /// </summary>
-    private GraphResult WithDownloadHint(GraphResult r)
-    {
-        if (r.Body is not { } b || !b.TryGetProperty("error", out var e)) return r;
-        var code = e.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var ci) ? ci : 0;
-        var sub = e.TryGetProperty("error_subcode", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetInt32(out var si) ? si : 0;
-        if (code != 9004 && sub is not (2207052 or 2207003)) return r;
-        logger.LogWarning("Instagram couldn't download the picture from SocialSphere's public address. Check that the tunnel is running and that Meta__PublicBaseUrl is its current address.");
-        return r;
-    }
-
     /// <summary>What a customer is told when Meta refuses a request: a plain sentence and, where there is one, the next step.</summary>
-    private static string FriendlyError(string platform, bool isPost, int httpStatus, int code, int sub)
+    private static string FriendlyError(string platform, Act act, int httpStatus, int code, int sub)
     {
         if (code == 190)
             return $"Your connection to {platform} has ended. Open Social accounts and choose Reconnect.";
+        if (platform == "Instagram" && InstagramReason(sub) is { } reason)
+            return reason;
+        if (act == Act.Message && (code == 10 && sub is 2534022 or 2018278 || code == 551))
+            return code == 551
+                ? "This person can't receive messages right now."
+                : $"{platform} only allows a reply within 24 hours of the person's last message. Answer from the {platform} app instead.";
         if (code == 10 || code is >= 200 and <= 299)
-            return $"SocialSphere doesn't have permission to do that on {platform}. Open Social accounts, choose Reconnect and keep every permission switched on.";
+            return act is Act.Post
+                ? $"SocialSphere doesn't have permission to do that on {platform}. Open Social accounts, choose Reconnect and keep every permission switched on."
+                : $"SocialSphere doesn't have permission to do that on {platform} yet. Open Social accounts, turn this feature on and keep every permission switched on.";
         if (code is 4 or 17 or 32 or 613 || code is >= 80000 and <= 80099)
-            return $"{platform} is limiting how fast posts can be sent. Please wait a few minutes and try again.";
+            return $"{platform} is limiting how fast this can be done. Please wait a few minutes and try again.";
         if (code == 368)
-            return $"{platform} has temporarily blocked posting from this account. Please try again later.";
-        if (code == 9004 || sub is 2207052 or 2207003)
-            return "Instagram couldn't load the picture for this post. Please try again in a few minutes.";
+            return act is Act.Post
+                ? $"{platform} has temporarily blocked posting from this account. Please try again later."
+                : $"{platform} has temporarily blocked this account from doing that. Please try again later.";
+        if (code == 9004)
+            return "Instagram couldn't load the picture or video for this post. Please try again in a few minutes.";
         if (httpStatus >= 500 || code is 1 or 2)
             return $"{platform} is having trouble right now. Please try again in a few minutes.";
         if (code == 100)
-            return isPost
-                ? $"{platform} didn't accept this post. Check the text, picture and link, then try again."
-                : $"We couldn't find that account on {platform}. Try reconnecting it.";
+            return act switch
+            {
+                Act.Post => $"{platform} didn't accept this post. Check the text, picture and link, then try again.",
+                Act.Change => $"{platform} didn't accept that change. Check what you typed, then try again.",
+                Act.Delete => $"{platform} couldn't find that any more. It may already be deleted.",
+                Act.Comment => $"{platform} couldn't find that comment any more. It may already be deleted.",
+                Act.Message => $"{platform} couldn't deliver that message. Refresh the conversation and try again.",
+                Act.Numbers => $"{platform} has no numbers for this yet.",
+                _ => $"We couldn't find that account on {platform}. Try reconnecting it."
+            };
         return $"{platform} couldn't complete that request. Please try again in a few minutes.";
     }
+
+    /// <summary>
+    /// Instagram's own reasons for refusing a picture, video or post (its error subcodes), in plain words. Null for anything
+    /// not on the list, which then gets a general sentence.
+    /// </summary>
+    internal static string? InstagramReason(int sub) => sub switch
+    {
+        2207003 or 2207052 => "Instagram couldn't load the picture or video for this post. Please try again in a few minutes.",
+        2207004 => "This picture is too big for Instagram. The limit is 8 MB.",
+        2207005 => "Instagram only accepts JPEG pictures.",
+        2207009 => "Instagram doesn't accept this picture's shape. It must be between 4:5 (tall) and 1.91:1 (wide).",
+        2207010 => "The caption is too long for Instagram. The limit is 2,200 characters.",
+        2207020 or 2207008 => "This took too long, so Instagram dropped it. Please publish it again.",
+        2207026 => "Instagram can't use this video. Export it as an MP4 (H.264 video, AAC sound, up to 1920 pixels wide) and try again.",
+        2207040 => "Instagram allows at most 20 @mentions in one post.",
+        2207042 => "This Instagram account has reached Instagram's daily limit for posts sent by apps. Try again tomorrow.",
+        2207050 => "Instagram has restricted this account. Open the Instagram app, follow what it asks, then try again.",
+        2207051 => "Instagram has temporarily blocked this account from posting. Please try again later.",
+        2207073 => "Instagram doesn't let apps delete this kind of post. Delete it in the Instagram app.",
+        _ => null
+    };
 
     private static string AppendLink(string message, string? link) =>
         string.IsNullOrWhiteSpace(link) || message.Contains(link) ? message : $"{message}\n\n{link}";
@@ -403,18 +358,25 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
         return url;
     }
 
-    private Task<GraphResult> GetAsync(string path, string token, CancellationToken ct, string platform = "Facebook")
+    private Task<GraphResult> GetAsync(string path, string token, CancellationToken ct, string platform = "Facebook", Act act = Act.Read)
     {
         var req = new HttpRequestMessage(HttpMethod.Get, WithProof(Url(path), token));
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return SendAsync(req, ct, null, platform);
+        return SendAsync(req, ct, null, platform, act);
     }
 
-    private Task<GraphResult> PostFormAsync(string path, string token, Dictionary<string, string> form, CancellationToken ct, string platform = "Facebook")
+    private Task<GraphResult> PostFormAsync(string path, string token, Dictionary<string, string> form, CancellationToken ct, string platform = "Facebook", Act act = Act.Post)
     {
         var req = new HttpRequestMessage(HttpMethod.Post, WithProof(Url(path), token)) { Content = new FormUrlEncodedContent(form) };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return SendAsync(req, ct, null, platform);
+        return SendAsync(req, ct, null, platform, act);
+    }
+
+    private Task<GraphResult> DeleteAsync(string path, string token, CancellationToken ct, string platform = "Facebook", Act act = Act.Delete)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Delete, WithProof(Url(path), token));
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return SendAsync(req, ct, null, platform, act);
     }
 
     /// <summary>Adds appsecret_proof (an HMAC, not a secret) when the app secret is configured.</summary>
@@ -425,8 +387,9 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
         return url + (url.Contains('?') ? "&" : "?") + "appsecret_proof=" + proof;
     }
 
-    private async Task<GraphResult> SendAsync(HttpRequestMessage req, CancellationToken ct, TimeSpan? timeout = null, string platform = "Facebook")
+    private async Task<GraphResult> SendAsync(HttpRequestMessage req, CancellationToken ct, TimeSpan? timeout = null, string platform = "Facebook", Act? act = null)
     {
+        var doing = act ?? (req.Method == HttpMethod.Get ? Act.Read : req.Method == HttpMethod.Delete ? Act.Delete : Act.Post);
         // The HttpClient has no overall timeout (see Program.cs); every request is limited here instead.
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(timeout ?? TimeSpan.FromSeconds(Math.Max(1, _o.TimeoutSeconds)));
@@ -453,13 +416,15 @@ public sealed class MetaGraphClient(HttpClient http, IOptions<MetaOptions> optio
                 }
                 logger.LogWarning("Meta answered {Method} with HTTP {Status}: code {Code}, subcode {Subcode}, trace {Trace}: {Message}",
                     req.Method, (int)resp.StatusCode, code, sub, trace, msg ?? "(no message)");
-                return new GraphResult(false, json, FriendlyError(platform, req.Method != HttpMethod.Get, (int)resp.StatusCode, code, sub));
+                return new GraphResult(false, json, FriendlyError(platform, doing, (int)resp.StatusCode, code, sub), Code: code, Subcode: sub);
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
             logger.LogWarning("Could not reach the Meta Graph API: {Message}{Inner}", ex.Message, ex.InnerException is { } inner ? $" ({inner.GetType().Name}: {inner.Message})" : "");
-            return new GraphResult(false, null, $"We couldn't reach {platform} right now. Check your connection and try again in a moment.", Unreachable: true);
+            // Never connected: nothing was sent. Anything later (a timeout, a dropped connection) may have reached Meta first.
+            var neverLeft = ex is HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError or HttpRequestError.SecureConnectionError or HttpRequestError.ProxyTunnelError };
+            return new GraphResult(false, null, $"We couldn't reach {platform} right now. Check your connection and try again in a moment.", Unreachable: true, MaybeSent: !neverLeft);
         }
     }
 }

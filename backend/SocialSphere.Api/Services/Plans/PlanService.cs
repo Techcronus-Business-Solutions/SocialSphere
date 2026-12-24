@@ -87,12 +87,13 @@ public sealed class PlanService(
 
     // ------------------------------------------------------------------ content counts
 
-    public async Task<PlanCheck> CheckCanAddPostAsync(CancellationToken ct)
+    /// <param name="howMany">2 for a post that is made for both channels at once.</param>
+    public async Task<PlanCheck> CheckCanAddPostAsync(CancellationToken ct, int howMany = 1)
     {
         var plan = await PlanAsync(ct);
         var uid = current.Id;
         var used = await db.Posts.CountAsync(p => p.UserId == uid, ct);
-        if (used < plan.Limits.Posts) return PlanCheck.Allowed;
+        if (used + howMany <= plan.Limits.Posts) return PlanCheck.Allowed;
         return Blocked(plan, "posts",
             $"Your {plan.Name} plan keeps up to {plan.Limits.Posts:N0} posts and you already have {used:N0}. Delete a post to free a spot",
             x => $"up to {x.Posts:N0} posts");
@@ -169,7 +170,7 @@ public sealed class PlanService(
     }
 
     /// <summary>
-    /// Whether a post may be scheduled for <paramref name="whenUtc"/>: not too far ahead, and not too many scheduled at once.
+    /// Whether a post or story may be scheduled for <paramref name="whenUtc"/>: not too far ahead, and not too many scheduled at once.
     /// Moving a post that is already scheduled does not count it twice.
     /// </summary>
     public async Task<PlanCheck> CheckCanScheduleAsync(Guid postId, DateTime whenUtc, DateTimeOffset now, CancellationToken ct)
@@ -183,7 +184,8 @@ public sealed class PlanService(
                 x => $"up to {x.ScheduleDays} days ahead");
 
         var uid = current.Id;
-        var scheduled = await db.Posts.CountAsync(p => p.UserId == uid && p.Status == PostStatus.Scheduled && p.Id != postId, ct);
+        var scheduled = await db.Posts.CountAsync(p => p.UserId == uid && p.Status == PostStatus.Scheduled && p.Id != postId, ct)
+                        + await db.Stories.CountAsync(s => s.UserId == uid && s.Status == PostStatus.Scheduled && s.Id != postId, ct);
         if (scheduled >= l.ScheduledPosts)
             return Blocked(plan, "scheduledPosts",
                 $"Your {plan.Name} plan can have up to {l.ScheduledPosts:N0} posts scheduled at once and {scheduled:N0} already are. Unschedule one first",
@@ -206,7 +208,8 @@ public sealed class PlanService(
         var uid = current.Id;
 
         var posts = await db.Posts.CountAsync(p => p.UserId == uid, ct);
-        var scheduled = await db.Posts.CountAsync(p => p.UserId == uid && p.Status == PostStatus.Scheduled, ct);
+        var scheduled = await db.Posts.CountAsync(p => p.UserId == uid && p.Status == PostStatus.Scheduled, ct)
+                        + await db.Stories.CountAsync(s => s.UserId == uid && s.Status == PostStatus.Scheduled, ct);
         var campaigns = await db.Campaigns.CountAsync(c => c.UserId == uid, ct);
         var stories = await db.Stories.CountAsync(s => s.UserId == uid, ct);
 

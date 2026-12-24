@@ -17,8 +17,8 @@ public sealed class MediaOptions
     public const long VideoCeilingBytes = 200L * 1024 * 1024;
 
     /// <summary>
-    /// Largest video this server accepts. A plan can allow less (never more). Needs Kestrel, the web server the
-    /// API uses when started with "dotnet run"; IIS has its own, smaller request limit.
+    /// Largest video this server accepts. A plan can allow less (never more). IIS has a request limit of its own, which web.config
+    /// sets just above the ceiling.
     /// </summary>
     public long MaxVideoBytes { get; set; } = 100L * 1024 * 1024;
 

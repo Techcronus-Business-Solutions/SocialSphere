@@ -19,14 +19,14 @@ const HOW: How[] = [
   },
   {
     title: 'Make it yours',
-    text: 'Open the idea you like in the composer. Change the words, add a picture and watch the Instagram and Facebook previews update as you type.',
-    points: ['Character and hashtag counts for each platform.', 'A warning when Instagram would crop your picture.'],
+    text: 'Open the idea you like in the composer. Change the words, add pictures or a video, choose Instagram, Facebook or both, and watch the previews update as you type.',
+    points: ['Character and hashtag counts for each platform.', 'A picture in a shape Instagram won’t take is fitted with one click.'],
     shot: 'composer',
   },
   {
     title: 'Pick a time',
     text: 'Schedule the post for a day and time in your own time zone. Every draft and scheduled post shows on one calendar, so the gaps in your week are easy to see.',
-    points: ['Month, week and list views.', 'Reschedule, unschedule or duplicate a post any time before it goes out.'],
+    points: ['Month, week and list views. Drag a post to another day to move it.', 'Reschedule, unschedule or duplicate a post any time before it goes out.'],
     shot: 'calendar',
   },
   {
@@ -34,6 +34,12 @@ const HOW: How[] = [
     text: 'Link your Facebook Page and Instagram account in Meta’s own window. On the Enterprise and Organization plans, SocialSphere then publishes your scheduled posts for you.',
     points: ['You approve in Meta’s window, so your password never reaches us.', 'Disconnect from the Accounts page whenever you like.'],
     shot: 'accounts',
+  },
+  {
+    title: 'Answer people and see what worked',
+    text: 'Comments and messages from both channels come together in the Inbox, and Analytics shows your real numbers: who you reached, your best posts and the times of day that work for you.',
+    points: ['Suggested answers when you want them. Nothing is sent until you press Send.', 'You turn on comments, messages and statistics yourself, one by one.'],
+    shot: 'inbox',
   },
 ];
 
@@ -44,7 +50,7 @@ const CHAIN = [
   { icon: 'history', title: 'Saved in your log', text: 'Every attempt is kept in your publish log. A post more than 12 hours late is left alone and marked, so you can reschedule it.' },
 ];
 
-/** The path of one post, from a few words to a published post, step by step. */
+/** The path of one post, from a few words to the comments under it, step by step. */
 @Component({
   selector: 'app-how-page',
   imports: [ShotComponent, CtaBandComponent, SpotlightDirective, RevealDirective, ParallaxDirective, ProgressDirective],

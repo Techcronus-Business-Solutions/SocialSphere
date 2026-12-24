@@ -1,0 +1,93 @@
+@if (loading()) {
+  <div class="wait" role="status"><mat-spinner diameter="28" /><span class="muted">Reading your profile from Instagram…</span></div>
+} @else if (loadError(); as e) {
+  <div class="alert bad" role="alert"><span>{{ e }}</span><div><button type="button" (click)="load()">Try again</button></div></div>
+} @else if (profile(); as p) {
+  @if (!p.connected) {
+    <app-turn-on platform="Instagram" feature="comments" heading="Connect your Instagram account first" text="Then you can write your bio here with a live preview, and manage comments on your posts." />
+  } @else if (p.why) {
+    <div class="alert warn" role="alert"><span>{{ p.why }}</span><div><button type="button" (click)="load()">Try again</button></div></div>
+  } @else {
+    <div class="split">
+      <div class="col">
+        <section class="card stack" aria-labelledby="ig-text">
+          <h2 id="ig-text"><mat-icon aria-hidden="true">badge</mat-icon>Name, bio and link</h2>
+          <p class="small muted">Instagram doesn’t let any app change these. Write them here, then paste them in Instagram: two taps, and we check that they’re live. (Tools that change your bio for you ask for your Instagram password, which can get an account blocked.)</p>
+
+          <label class="field">Name <span class="hint">People find you by the words in it. Up to 64 characters.</span>
+            <input type="text" maxlength="64" [value]="name()" (input)="set('name', $any($event.target).value)" placeholder="e.g. Maple & Bean | Coffee in Pune" />
+          </label>
+          <app-text-ideas for="instagram-name" [current]="name()" (chosen)="set('name', $event)" />
+
+          <label class="field"><span class="line">Bio <span class="hint" [class.over]="bioLeft() < 0">{{ bioLeft() }} characters left</span></span>
+            <textarea rows="5" class="bio" [value]="bio()" (input)="set('bio', $any($event.target).value)" placeholder="What you do, why people should follow, and what to do next"></textarea>
+          </label>
+          <app-text-ideas for="instagram-bio" [current]="bio()" (chosen)="set('bio', $event)" />
+
+          <label class="field">Link <span class="hint">Your website, menu or booking page.</span>
+            <input type="url" maxlength="300" [value]="website()" (input)="set('website', $any($event.target).value)" placeholder="https://" />
+          </label>
+
+          @if (changed().length) {
+            <div class="row">
+              <button type="button" class="primary" (click)="save()" [disabled]="saving() || bioLeft() < 0"><mat-icon aria-hidden="true">content_copy</mat-icon>{{ saving() ? 'Saving…' : 'Save and copy' }}</button>
+              <span class="small muted">Saved here too, so you can finish on your phone.</span>
+            </div>
+          }
+        </section>
+
+        @if (waiting().length && !changed().length) {
+          <section class="card stack steps" aria-labelledby="ig-steps">
+            <h2 id="ig-steps"><mat-icon aria-hidden="true">checklist</mat-icon>Put it on Instagram</h2>
+            <ol>
+              @for (k of waiting(); track k) {
+                <li><span class="what"><strong>Copy the {{ title(k).toLowerCase() }}</strong><span class="small muted clip">{{ value(k) }}</span></span><button type="button" (click)="copy(k)"><mat-icon aria-hidden="true">content_copy</mat-icon>Copy</button></li>
+              }
+              <li><span class="what"><strong>Paste and save it in Instagram</strong><span class="small muted">On your phone: your profile, then Edit profile. On a computer: the button opens the right page.</span></span><a class="btn" [href]="editPage" target="_blank" rel="noopener noreferrer"><mat-icon aria-hidden="true">open_in_new</mat-icon>Open Instagram</a></li>
+              <li><span class="what"><strong>Check that it’s live</strong><span class="small muted">We look at your profile and tell you.</span></span><button type="button" class="primary" (click)="check()" [disabled]="checking()">{{ checking() ? 'Checking…' : 'Check now' }}</button></li>
+            </ol>
+            <div><button type="button" class="link small" (click)="forget()">Forget this and keep the profile as it is</button></div>
+          </section>
+        }
+
+        <section class="card stack" aria-labelledby="ig-comments">
+          <h2 id="ig-comments"><mat-icon aria-hidden="true">forum</mat-icon>Comments on your posts</h2>
+          @if (!p.canSwitchComments) {
+            <app-turn-on platform="Instagram" feature="comments" [compact]="true" heading="Turn comments on or off per post" text="Works for every post, also the ones you made in Instagram." />
+          } @else if (posts() === null) {
+            <div class="wait small"><mat-spinner diameter="20" /></div>
+          } @else {
+            <ul class="settings">
+              @for (x of posts(); track x.id) {
+                <li>
+                  <div class="what"><strong class="clip">{{ x.text || 'A post without a caption' }}</strong><span class="small muted">{{ x.likes }} likes, {{ x.comments }} comments@if (x.link) { · <a [href]="x.link" target="_blank" rel="noopener noreferrer">View</a> }</span></div>
+                  <button type="button" role="switch" class="switch" [class.on]="x.commentsOn" [attr.aria-checked]="x.commentsOn" [attr.aria-label]="'Comments on: ' + x.text" [disabled]="!!switching() || !live$()" (click)="switchComments(x)"><i></i></button>
+                </li>
+              } @empty { <li class="muted small">No posts yet.</li> }
+            </ul>
+          }
+        </section>
+      </div>
+
+      <aside class="side">
+        <section class="card phone" aria-label="How your profile looks">
+          <div class="ig-head">
+            <span class="ring"><span class="pic"><app-remote-image [source]="p.hasPicture ? loadPicture : null" icon="person" alt="Profile picture" /></span></span>
+            <dl><div><dt>Posts</dt><dd>{{ p.posts.toLocaleString('en-US') }}</dd></div><div><dt>Followers</dt><dd>{{ p.followers.toLocaleString('en-US') }}</dd></div><div><dt>Following</dt><dd>{{ p.following.toLocaleString('en-US') }}</dd></div></dl>
+          </div>
+          <strong class="ig-user">{{ p.username }}</strong>
+          @if (name()) { <strong class="ig-name">{{ name() }}</strong> }
+          <p class="ig-bio">{{ bio() || 'Your bio shows here.' }}</p>
+          @if (website()) { <span class="ig-link"><mat-icon aria-hidden="true">link</mat-icon>{{ website().replace('https://', '').replace('http://', '') }}</span> }
+          <a class="btn" [href]="'https://www.instagram.com/' + p.username + '/'" target="_blank" rel="noopener noreferrer"><mat-icon aria-hidden="true">open_in_new</mat-icon>View on Instagram</a>
+        </section>
+        <section class="card stack complete">
+          <strong>{{ p.complete === 100 ? 'Your profile is complete' : p.complete + '% complete' }}</strong>
+          <div class="bar" role="img" [attr.aria-label]="p.complete + ' percent complete'"><i [style.width.%]="p.complete"></i></div>
+          @if (p.missing.length) { <p class="small muted">Still missing: {{ p.missing.join(', ') }}.</p> }
+          <p class="small muted">Your profile picture, category, contact buttons and who can message you are also changed in the Instagram app only.</p>
+        </section>
+      </aside>
+    </div>
+  }
+}

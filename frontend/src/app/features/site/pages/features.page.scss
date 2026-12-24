@@ -27,3 +27,16 @@
 .mtile:hover { transform: translateY(-0.35rem); border-color: var(--line-2); }
 .mi { color: #ff8fb8; font-size: 1.9rem; }
 .mtile p { margin: 0; color: var(--muted); }
+
+.badge { margin: 0; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.8rem 0.3rem 0.6rem; border: 1px solid rgba(255, 191, 71, 0.5); border-radius: 999px; background: rgba(255, 191, 71, 0.1); color: #ffd98a; font-size: 0.9rem; font-weight: 620; }
+.badge .s-i { font-size: 1.15em; }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.6rem; }
+.s-link.quiet { color: var(--muted); }
+
+.fit { display: grid; gap: clamp(0.8rem, 1.6vw, 1.6rem); grid-template-columns: 1fr; }
+@media (min-width: 52rem) { .fit { grid-template-columns: 1fr 1fr; } }
+.fitbox { display: grid; gap: 1.1rem; align-content: start; padding: clamp(1.4rem, 2.4vw, 2.2rem); }
+.fitbox h3 { display: flex; align-items: center; gap: 0.6rem; }
+.fitbox.yes h3 .s-i { color: #7be0a4; }
+.fitbox.no h3 .s-i { color: #ffd98a; }
+.fitbox.no .s-ticks .s-i { color: #ffd98a; }

@@ -17,6 +17,8 @@ if %errorlevel%==0 (
   echo Docker not found. Make sure your local PostgreSQL is running and matches .env.
 )
 
+REM A server that is still running would keep the old code and settings, so it is stopped first.
+taskkill /IM SocialSphere.Api.exe /F >nul 2>&1
 start "SocialSphere API" cmd /k "cd backend\SocialSphere.Api && dotnet run --launch-profile http"
 
 set NEED_INSTALL=0
@@ -37,7 +39,14 @@ if "%NEED_INSTALL%"=="1" (
   )
   popd
 )
-start "SocialSphere UI" cmd /k "cd frontend && npm start -- --open"
+REM The app updates itself while it runs, so a second copy is not needed.
+netstat -an | findstr /C:":4200 " | findstr /C:"LISTENING" >nul
+if %errorlevel%==0 (
+  echo The app is already running. Opening it.
+  start "" http://localhost:4200
+) else (
+  start "SocialSphere UI" cmd /k "cd frontend && npm start -- --open"
+)
 
 echo.
 echo App:      http://localhost:4200

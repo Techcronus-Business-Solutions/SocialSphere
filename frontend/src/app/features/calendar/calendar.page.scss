@@ -33,6 +33,10 @@ button.chip {
 }
 button.chip.Instagram { border-left-color: #d62976; }
 button.chip.Facebook { border-left-color: var(--fb); }
+button.chip.Both { border-left-color: var(--brand-violet); }
+button.chip[draggable='true'], .drafts button.draft { cursor: grab; }
+.cell.drop { box-shadow: inset 0 0 0 2px var(--primary); background: color-mix(in srgb, var(--primary) 9%, #fff); }
+.d-pic.story { aspect-ratio: 9 / 16; height: auto; }
 button.chip .tm { font-weight: 700; flex: none; }
 button.chip .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 /* month chips are two lines: the time (and a status icon) on top, the title underneath */
@@ -43,6 +47,7 @@ button.chip:not(.big) .txt { order: 3; flex-basis: 100%; }
 button.chip .st { font-size: 14px; width: 14px; height: 14px; margin-left: auto; flex: none; color: var(--demo); }
 button.chip.done { background: #f7f8fa; color: var(--muted); }
 button.chip.past { border-style: dashed; border-left-style: solid; background: var(--warn-bg); }
+button.chip.held { border-style: dashed; border-left-style: solid; background: var(--demo-bg); }
 button.chip.sel, button.chip.sel:hover:not(:disabled) { outline: 2px solid var(--primary); outline-offset: 1px; background: color-mix(in srgb, var(--primary) 8%, #fff); }
 button.chip.big { padding: 6px; align-items: flex-start; flex-wrap: wrap; }
 button.chip.big .txt { white-space: normal; flex-basis: 100%; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
@@ -88,7 +93,14 @@ button.draft.sel, button.draft.sel:hover:not(:disabled) { outline: 2px solid var
   .cell { min-height: 64px; padding: 3px; }
   button.chip { width: 9px; height: 9px; padding: 0; border-radius: 50%; border-width: 0; background: #d62976; }
   button.chip.Facebook { background: var(--fb); }
+  button.chip.Both { background: var(--brand-violet); }
   button.chip .tm, button.chip .txt, button.chip .st, button.chip .mini { display: none; }
   .grid.week .cell { min-height: 140px; }
   .when-title { min-width: 0; font-size: 1.1rem; }
+}
+@media (max-width: 480px) {
+  .agenda { padding: 8px 10px 12px; }
+  button.item { flex-wrap: wrap; gap: 6px 12px; }
+  .item .meta { flex: 1 1 55%; }
+  .item > .badge { margin-left: 56px; }
 }

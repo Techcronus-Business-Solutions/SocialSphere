@@ -7,6 +7,7 @@ using SocialSphere.Api.Auth;
 using SocialSphere.Api.Models;
 using SocialSphere.Api.Options;
 using SocialSphere.Api.Services;
+using SocialSphere.Api.Services.Analytics;
 
 namespace SocialSphere.Api.Controllers;
 
@@ -15,7 +16,11 @@ public sealed record FacebookLoginStartDto(string Url);
 /// <summary>A Page on offer. For an Instagram login, <paramref name="InstagramUsername"/> is the linked Instagram account.</summary>
 public sealed record FacebookPageDto(string Id, string Name, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InstagramUsername = null);
 
-public sealed record FacebookPagesDto(IReadOnlyList<FacebookPageDto> Pages);
+/// <param name="Current">
+/// Set when the login was opened to turn a feature on and the account that is connected already is on the list: the page
+/// picks that one by itself, so nobody has to choose their own Page again.
+/// </param>
+public sealed record FacebookPagesDto(IReadOnlyList<FacebookPageDto> Pages, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Current = null);
 
 public sealed class SelectFacebookPageRequest
 {
@@ -45,14 +50,22 @@ public sealed class FacebookConnectController(
     AccountStore store,
     AccountStatusService status,
     MetaTokenKeeper keeper,
+    StatsJobs stats,
     IOptions<MetaOptions> options,
     CurrentUser current,
     ILogger<FacebookConnectController> logger) : ControllerBase
 {
+    /// <param name="features">
+    /// Features to turn on, separated by commas (see <see cref="MetaFeatures"/>). Their permissions are asked for along with
+    /// everything the account can do already. Leave it out to simply connect or reconnect.
+    /// </param>
     [HttpPost("start")]
-    public ActionResult<FacebookLoginStartDto> Start([FromQuery] SocialPlatform platform = SocialPlatform.Facebook)
+    public async Task<ActionResult<FacebookLoginStartDto>> Start([FromQuery] SocialPlatform platform = SocialPlatform.Facebook, [FromQuery] string? features = null, CancellationToken ct = default)
     {
         var o = options.Value;
+        var turnOn = (features ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (turnOn.Any(f => MetaFeatures.Find(platform, f) is null || !o.Offers(f)))
+            return Problem(title: "That feature isn't available.", statusCode: 400);
         if (!o.HasAppCredentials)
             {
                 logger.LogWarning("Connect with {Platform} can't start: Meta__AppId and Meta__AppSecret aren't set. Add them to .env and restart the API.", platform);
@@ -64,7 +77,8 @@ public sealed class FacebookConnectController(
                 return Problem(title: $"Connecting {platform} isn't available right now. Please try again later.", statusCode: 400);
             }
 
-        var state = logins.Begin(current.Id, platform);
+        var account = await store.GetAsync(platform, ct);
+        var state = logins.Begin(current.Id, platform, addingFeatures: turnOn.Length > 0 && account is not null);
 
         var query = new List<string>
         {
@@ -74,9 +88,11 @@ public sealed class FacebookConnectController(
             "response_type=code",
             // Facebook Login for Business apps name a configuration instead of listing permissions.
             string.IsNullOrWhiteSpace(o.LoginConfigId)
-                ? "scope=" + Uri.EscapeDataString(MetaOptions.ScopesFor(platform))
+                ? "scope=" + Uri.EscapeDataString(MetaFeatures.ScopesFor(platform, turnOn, account?.Verification, o))
                 : "config_id=" + Uri.EscapeDataString(o.LoginConfigId.Trim())
         };
+        // Without this, Facebook doesn't ask again about a permission the person said no to before.
+        if (turnOn.Length > 0) query.Add("auth_type=rerequest");
         return new FacebookLoginStartDto($"https://www.facebook.com/{o.GraphApiVersion}/dialog/oauth?" + string.Join('&', query));
     }
 
@@ -135,16 +151,20 @@ public sealed class FacebookConnectController(
             return Back("noinstagram", platform);
         }
 
-        var session = logins.Hold(userId, platform, longLived.Token!, offered);
+        var session = logins.Hold(userId, platform, longLived.Token!, offered, login.AddingFeatures);
         logger.LogInformation("A {Platform} login finished. {Count} account(s) were offered.", platform, offered.Count);
         return Back("choose", platform, session);
     }
 
     [HttpGet("session/{id}")]
-    public ActionResult<FacebookPagesDto> GetSession(string id)
+    public async Task<ActionResult<FacebookPagesDto>> GetSession(string id, CancellationToken ct)
     {
         if (logins.Peek(id, current.Id) is not { } pending) return NotFound(Gone());
-        return new FacebookPagesDto([.. pending.Pages.Select(p => new FacebookPageDto(p.Id, p.Name, p.InstagramUsername))]);
+
+        string? same = null;
+        if (pending.AddingFeatures && await store.GetAsync(pending.Platform, ct) is { } acc)
+            same = pending.Pages.FirstOrDefault(p => (pending.Platform == SocialPlatform.Instagram ? p.InstagramId : p.Id) == acc.AccountId)?.Id;
+        return new FacebookPagesDto([.. pending.Pages.Select(p => new FacebookPageDto(p.Id, p.Name, p.InstagramUsername))], same);
     }
 
     [HttpPost("session/{id}/select")]
@@ -175,7 +195,16 @@ public sealed class FacebookConnectController(
 
         // Check it with Meta straight away so the card shows the truth (Verified, permissions, Live or not).
         await keeper.KeepLiveAsync(platform, ct);
-        return await status.GetStatusAsync(platform, ct);
+        var now = await status.GetStatusAsync(platform, ct);
+        var off = now.Features.Where(f => f is { Offered: true, On: false } && f.Missing.Count > 0).SelectMany(f => f.Missing).Distinct().ToList();
+        if (pending.AddingFeatures && off.Count > 0)
+            logger.LogWarning("After turning features on for {Platform}, these permissions are still missing: {Permissions}. {Advice}", platform, string.Join(", ", off),
+                string.IsNullOrWhiteSpace(options.Value.LoginConfigId)
+                    ? "If Facebook's window didn't ask for them, add them to a use case of your Meta app first."
+                    : "The login uses the configuration in Meta__LoginConfigId, and Facebook asks only for what is in it. Add them there: your Meta app, Facebook Login for Business, Configurations.");
+        // So the Analytics page has real numbers by the time the person opens it.
+        if (now.Features.Any(f => f.Key == MetaFeatures.Insights && f.On)) stats.Start(current.Id, always: true);
+        return now;
     }
 
     private IActionResult Failed(SocialPlatform platform, string step, string? why, bool unreachable)

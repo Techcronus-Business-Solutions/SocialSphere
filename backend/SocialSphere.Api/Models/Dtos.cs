@@ -24,7 +24,15 @@ public sealed record AccountStatusDto(
     IReadOnlyList<string> MissingPermissions,
     bool PermissionsConfirmed,
     PublishMode PublishMode,
-    IReadOnlyList<string> Notices);
+    IReadOnlyList<string> Notices,
+    /// <summary>What SocialSphere can do with this account beyond posting, and what is switched on.</summary>
+    IReadOnlyList<AccountFeatureDto> Features);
+
+/// <summary>One thing SocialSphere can do with a connected account, such as answering comments.</summary>
+/// <param name="On">The account's owner has allowed it on Facebook.</param>
+/// <param name="Offered">It can be turned on here.</param>
+/// <param name="Missing">Meta's names of the permissions it still needs. Only shown to whoever runs the server.</param>
+public sealed record AccountFeatureDto(string Key, string Name, string Description, bool On, bool Offered, IReadOnlyList<string> Missing);
 
 public sealed class SaveAccountRequest
 {
@@ -59,24 +67,41 @@ public sealed class PublishRequest
 
     public bool IsDemoContent { get; set; }
 
-    // The three properties below are filled in by the backend when it publishes a saved post. They are never read
-    // from the request body, so a client can't point the server at a file or another user's post.
-
-    /// <summary>A picture stored by SocialSphere. For Facebook the file's bytes are uploaded to Meta, so no public address is needed.</summary>
+    /// <summary>For demo content: what the publish log says about why it wasn't sent.</summary>
     [JsonIgnore]
-    public LocalImage? LocalImage { get; set; }
+    public string? WhyDemo { get; set; }
+
+    // Everything below is filled in by the backend when it publishes a saved post. It is never read from the request body,
+    // so a client can't point the server at a file or another user's post.
+
+    /// <summary>The post's pictures and videos, in order. For Facebook the files' bytes are uploaded; Instagram downloads pictures from a short-lived link.</summary>
+    [JsonIgnore]
+    public IReadOnlyList<Services.SendItem> Items { get; set; } = [];
 
     /// <summary>The saved post this publish belongs to, so the publish log can link back to it.</summary>
     [JsonIgnore]
     public Guid? PostId { get; set; }
 
-    /// <summary>True when the saved post carries a video. Live video posting isn't supported yet, so a live publish is refused.</summary>
+    /// <summary>A comment to add as soon as the post is live.</summary>
     [JsonIgnore]
-    public bool HasVideo { get; set; }
-}
+    public string? FirstComment { get; set; }
 
-/// <summary>A picture file in the signed-in user's upload folder.</summary>
-public sealed record LocalImage(string Path, string ContentType);
+    [JsonIgnore]
+    public IReadOnlyList<string> Collaborators { get; set; } = [];
+
+    [JsonIgnore]
+    public bool CommentsOff { get; set; }
+
+    [JsonIgnore]
+    public bool ReelOnly { get; set; }
+
+    /// <summary>Its scheduled time has come, so nobody is watching it go out.</summary>
+    [JsonIgnore]
+    public bool Scheduled { get; set; }
+
+    [JsonIgnore]
+    public bool HasVideo => Items.Any(i => i.IsVideo);
+}
 
 /// <summary>The optional body of "Publish now".</summary>
 public sealed class PublishNowRequest
@@ -88,8 +113,16 @@ public sealed class PublishNowRequest
     public bool ConfirmDemoText { get; set; }
 }
 
-/// <summary>The outcome of publishing a saved post: the post as it is now, and what happened.</summary>
-public sealed record PostPublishDto(PostDto Post, PublishResultDto Result);
+/// <summary>
+/// The outcome of publishing a saved post: the post as it is now, and what happened. While a video is still being sent,
+/// <paramref name="Result"/> is null and <paramref name="Progress"/> says how far it has got; ask again in a moment.
+/// </summary>
+public sealed record PostPublishDto(PostDto Post, PublishResultDto? Result, PublishProgressDto? Progress = null);
+
+/// <param name="Stage">uploading, processing, publishing or finishing.</param>
+/// <param name="Percent">How much of the file has been sent, while uploading.</param>
+/// <param name="Detail">For a story: which slide, on which channel.</param>
+public sealed record PublishProgressDto(string Stage, int? Percent, DateTimeOffset StartedAt, string? Detail = null);
 
 public sealed record PublishResultDto(
     Guid Id,
@@ -103,7 +136,11 @@ public sealed record PublishResultDto(
     IReadOnlyList<string> Reasons,
     string TextPreview,
     bool IsDemoContent,
-    DateTimeOffset At);
+    DateTimeOffset At,
+    /// <summary>The connection was lost while the post was being made public, so it may be live. It must not be sent again without looking.</summary>
+    bool Unsure = false,
+    /// <summary>In the publish log: the saved post this belongs to, while there still is one.</summary>
+    Guid? SavedPostId = null);
 
 public sealed record SystemStatusDto(
     bool LivePublishingEnabled,
@@ -112,4 +149,11 @@ public sealed record SystemStatusDto(
     string Environment,
     bool ScheduledPublishingEnabled,
     int SchedulePollSeconds,
-    bool PublicMediaConfigured);
+    bool PublicMediaConfigured,
+    /// <summary>The login uses a configuration made in the Meta app (Meta__LoginConfigId), which alone decides what Facebook asks for.</summary>
+    bool LoginConfigurationUsed,
+    /// <summary>
+    /// Goes up whenever the app needs a newer server. In development the two are started separately, so the app can say when the
+    /// server is still running an earlier version. Keep it the same as SERVER_VERSION in the app's models.ts.
+    /// </summary>
+    int ServerVersion);

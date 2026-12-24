@@ -1,0 +1,95 @@
+<div class="page">
+  <div class="bar">
+    <div class="segmented" role="tablist" aria-label="Inbox">
+      <button type="button" role="tab" [class.active]="tab() === 'comments'" [attr.aria-selected]="tab() === 'comments'" (click)="setTab('comments')"><mat-icon aria-hidden="true">chat_bubble</mat-icon>Comments@if (openComments()) { <span class="n">{{ openComments() }}</span> }</button>
+      <button type="button" role="tab" [class.active]="tab() === 'messages'" [attr.aria-selected]="tab() === 'messages'" (click)="setTab('messages')"><mat-icon aria-hidden="true">mail</mat-icon>Messages@if (openMessages()) { <span class="n">{{ openMessages() }}</span> }</button>
+    </div>
+    <label class="inline"><span class="lbl">Channel</span><select aria-label="Channel" (change)="channel.set($any($event.target).value || null)"><option value="">Both</option>@for (p of platforms; track p) { <option [value]="p">{{ p }}</option> }</select></label>
+    <label class="inline"><span class="lbl">Show</span><select aria-label="Show" (change)="show.set($any($event.target).value)"><option value="open">Needs an answer</option><option value="done">Answered or done</option><option value="all">Everything</option></select></label>
+    <span class="spacer"></span>
+    <button type="button" class="refresh" (click)="load()" [disabled]="loading()" aria-label="Refresh"><mat-icon aria-hidden="true">refresh</mat-icon><span>{{ loading() ? 'Checking…' : 'Refresh' }}</span></button>
+  </div>
+
+  @if (error(); as e) { <div class="alert bad" role="alert"><span>{{ e }}</span><div><button type="button" (click)="load()">Try again</button></div></div> }
+
+  @for (c of notReady(); track c.platform) {
+    @if (c.turnOn || !c.why || c.why.startsWith('Connect ')) {
+      <app-turn-on [platform]="c.platform" [feature]="tab()" [compact]="!noneReady()" [heading]="c.turnOn ? (tab() === 'comments' ? 'See and answer ' + c.platform + ' comments here' : 'See and answer ' + c.platform + ' messages here') : null" />
+    } @else { <div class="alert warn small" role="status"><span>{{ c.why }}</span></div> }
+  }
+
+  @if (loading() && channels().length === 0) {
+    <div class="wait" role="status"><mat-spinner diameter="28" /><span class="muted">Reading your {{ tab() }}…</span></div>
+  } @else if (!noneReady() && channels().length) {
+    @if (tab() === 'comments') {
+      <!-- ================= Comments ================= -->
+      <ul class="comments">
+        @for (c of shownComments(); track c.id) {
+          <li class="card comment" [class.quiet]="c.done || c.hidden" [attr.data-id]="c.id">
+            <span class="face" [class]="'face ' + c.platform" aria-hidden="true">{{ initial(c.author) }}<i class="platform-dot" [class]="c.platform">{{ c.platform[0] }}</i></span>
+            <div class="body">
+              <p class="meta"><strong>{{ c.author || 'Someone' }}</strong> <span class="muted small" [title]="c.at | zonedDate">{{ ago(c.at) }}</span>
+                @if (c.hidden) { <span class="badge plain">Hidden</span> } @if (c.done) { <span class="badge ok plain">Done</span> } @else if (c.answered) { <span class="badge ok plain">Answered</span> }</p>
+              <p class="text">{{ c.text || 'A sticker or picture' }}</p>
+              <p class="small muted under">Under “{{ c.postText || 'a post without text' }}” @if (c.postLink) { <a [href]="c.postLink" target="_blank" rel="noopener noreferrer">View</a> }</p>
+              @if (c.replies.length) {
+                <ul class="replies">@for (r of c.replies; track r.id) { <li><strong>{{ r.byUs ? 'You' : r.author || 'Someone' }}</strong> {{ r.text }} <span class="muted small">{{ ago(r.at) }}</span></li> }</ul>
+              }
+              @if (replying() === c.id) {
+                <app-reply-box [to]="c.text" [post]="c.postText" [author]="c.author" [placeholder]="'Answer ' + (c.author || 'this comment')" [busy]="busy() === c.id" (send)="reply(c, $event)" (cancelled)="replying.set(null)" />
+              } @else if (deleting() === c.id) {
+                <div class="alert warn small" role="alertdialog" aria-label="Delete this comment"><span>Delete this comment from {{ c.platform }}? This can’t be undone. Hiding it is usually enough.</span><div class="row"><button type="button" class="danger" (click)="remove(c)" [disabled]="busy() === c.id">{{ busy() === c.id ? 'Deleting…' : 'Yes, delete it' }}</button><button type="button" (click)="deleting.set(null)">Keep it</button></div></div>
+              } @else {
+                <div class="row tools">
+                  @if (canAnswer(c.platform)) {
+                    <button type="button" class="main" (click)="replying.set(c.id)"><mat-icon aria-hidden="true">reply</mat-icon>Answer</button>
+                    @if (c.canLike) { <button type="button" (click)="like(c)" [disabled]="busy() === c.id" [attr.aria-pressed]="c.likedByUs"><mat-icon aria-hidden="true" [class.liked]="c.likedByUs">thumb_up</mat-icon>{{ c.likedByUs ? 'Liked' : 'Like' }}</button> }
+                    @if (c.canHide) { <button type="button" (click)="hide(c)" [disabled]="busy() === c.id"><mat-icon aria-hidden="true">{{ c.hidden ? 'visibility' : 'visibility_off' }}</mat-icon>{{ c.hidden ? 'Show again' : 'Hide' }}</button> }
+                    <button type="button" (click)="deleting.set(c.id)" [disabled]="busy() === c.id" [attr.aria-label]="'Delete the comment by ' + (c.author || 'someone')"><mat-icon aria-hidden="true">delete</mat-icon></button>
+                  } @else { <span class="small muted">{{ whyNot(c.platform) }}</span> }
+                  <span class="spacer"></span>
+                  <button type="button" (click)="done(c)" [disabled]="busy() === c.id"><mat-icon aria-hidden="true">{{ c.done ? 'undo' : 'done' }}</mat-icon>{{ c.done ? 'Not done' : 'Done' }}</button>
+                </div>
+              }
+            </div>
+          </li>
+        } @empty {
+          <li class="card empty"><mat-icon aria-hidden="true">{{ show() === 'open' ? 'task_alt' : 'chat_bubble_outline' }}</mat-icon><strong>{{ show() === 'open' ? 'Nothing is waiting for you' : 'No comments here' }}</strong><span class="muted small">{{ show() === 'open' ? 'Every comment has an answer or is marked as done.' : 'Comments on your newest posts show up here.' }}</span></li>
+        }
+      </ul>
+    } @else {
+      <!-- ================= Messages ================= -->
+      <div class="messenger card" [class.reading]="openId()">
+        <ul class="people" aria-label="Conversations">
+          @for (v of shownConversations(); track v.id) {
+            <li>
+              <button type="button" [class.on]="openId() === v.id" (click)="openThread(v)">
+                <span class="face" [class]="'face ' + v.platform" aria-hidden="true">{{ initial(v.person) }}<i class="platform-dot" [class]="v.platform">{{ v.platform[0] }}</i></span>
+                <span class="who"><span class="top"><strong>{{ v.person }}</strong><span class="muted small">{{ ago(v.at) }}</span></span><span class="last small" [class.new]="waiting(v)">{{ v.lastByUs ? 'You: ' : '' }}{{ v.lastText || 'A picture or sticker' }}</span></span>
+                @if (waiting(v)) { <i class="dot" aria-label="Needs an answer"></i> }
+              </button>
+            </li>
+          } @empty { <li class="none"><mat-icon aria-hidden="true">{{ show() === 'open' ? 'task_alt' : 'mail' }}</mat-icon><strong>{{ show() === 'open' ? 'Nothing is waiting for you' : 'No messages here' }}</strong></li> }
+        </ul>
+        <section class="thread" aria-label="Conversation">
+          @if (current(); as v) {
+            <header><button type="button" class="back" (click)="closeThread()" aria-label="Back to the list"><mat-icon aria-hidden="true">arrow_back</mat-icon></button><strong>{{ v.person }}</strong><span class="small muted where">on {{ v.platform }}</span><span class="spacer"></span><button type="button" (click)="doneConversation(v)" [disabled]="busy() === v.id"><mat-icon aria-hidden="true">{{ v.done ? 'undo' : 'done' }}</mat-icon>{{ v.done ? 'Not done' : 'Done' }}</button></header>
+            @if (threadError(); as e) { <div class="alert bad small" role="alert">{{ e }}</div> }
+            @else if (thread(); as t) {
+              <ul class="messages">@for (m of t.messages; track m.id) { <li [class.us]="m.byUs"><p>{{ m.text }}@if (m.hasAttachment) { <span class="att"><mat-icon aria-hidden="true">attach_file</mat-icon>Attachment: open it in the {{ v.platform }} app</span> }</p><span class="small muted">{{ m.at | zonedDate }}</span></li> }</ul>
+              <footer>
+                @if (!t.answerUntil) { <p class="small muted">{{ v.platform }} only allows an answer within 24 hours of the person’s last message. Answer from the {{ v.platform }} app instead.</p> }
+                @else if (!canAnswer(v.platform)) { <p class="small muted">{{ whyNot(v.platform) }}</p> }
+                @else {
+                  @if (!v.lastByUs) { <p class="small muted">You can answer here for {{ hoursLeft() }} more {{ hoursLeft() === 1 ? 'hour' : 'hours' }}.</p> }
+                  <app-reply-box #answerBox [to]="lastFromThem() || v.lastText" [author]="v.person" [placeholder]="'Write to ' + v.person" [busy]="busy() === v.id" [cancellable]="false" (send)="answer(v, $event)" />
+                }
+              </footer>
+            } @else { <div class="wait"><mat-spinner diameter="24" /></div> }
+          } @else { <div class="pick muted"><mat-icon aria-hidden="true">forum</mat-icon>Choose a conversation to read it.</div> }
+        </section>
+      </div>
+    }
+    <p class="small muted note">Read from Facebook and Instagram just now. SocialSphere doesn’t keep copies of comments or messages.</p>
+  }
+</div>

@@ -22,6 +22,22 @@ export interface AccountStatus {
   permissionsConfirmed: boolean;
   publishMode: PublishMode;
   notices: string[];
+  /** What SocialSphere can do with this account beyond posting, and what is switched on. */
+  features: AccountFeature[];
+}
+
+export type FeatureKey = 'comments' | 'messages' | 'profile' | 'cover' | 'insights' | 'delete';
+
+export interface AccountFeature {
+  key: FeatureKey;
+  name: string;
+  description: string;
+  /** The account's owner has allowed it on Facebook. */
+  on: boolean;
+  /** It can be turned on here. */
+  offered: boolean;
+  /** Meta's names of the permissions it still needs. For whoever runs the server, never shown to customers. */
+  missing?: string[];
 }
 
 /** "Connect with Facebook": the Facebook address to open. */
@@ -39,6 +55,8 @@ export interface FacebookPageChoice {
 
 export interface FacebookPages {
   pages: FacebookPageChoice[];
+  /** When a feature was being turned on: the Page that is connected already, so it doesn't have to be picked again. */
+  current: string | null;
 }
 
 /** Sent to the backend once; the token is write-only and is never read back. */
@@ -61,7 +79,7 @@ export const TONES: { value: Tone; label: string }[] = [
 
 /** Who wrote a piece of text. "DemoFallback" is the built-in writer, always labeled as demo content. */
 export type ContentSource = 'Manual' | 'OpenAI' | 'DemoFallback' | 'Seed';
-export type PostStatus = 'Draft' | 'Scheduled' | 'PublishedSimulated' | 'Published';
+export type PostStatus = 'Draft' | 'Scheduled' | 'Publishing' | 'PublishedSimulated' | 'Published';
 export type VariationStyle = 'different' | 'shorter' | 'friendly' | 'professional' | 'playful' | 'urgent';
 
 export interface StudioStatus {
@@ -153,8 +171,51 @@ export interface PostInput {
   imageName?: string | null;
   /** Name of an uploaded video, or null for none. A video needs a cover picture in `imageName`. Leaving it out removes the video. */
   videoName?: string | null;
-  /** Only used when a post is created. */
+  /** The pictures and videos after the first one, in order (up to nine). */
+  more?: PostMedia[];
+  /** A comment to add under the post as soon as it is live. */
+  firstComment?: string | null;
+  /** Instagram usernames invited to share the post on their own profile (up to three). */
+  collaborators?: string[];
+  /** Instagram: comments are switched off once the post is live. */
+  commentsOff?: boolean;
+  /** Instagram: a Reel that only shows on the Reels tab. */
+  reelOnly?: boolean;
+  /** Creating: also make a version for the other channel. */
+  bothChannels?: boolean;
+  /** Saving: make the same change to the other version too. */
+  applyToPair?: boolean;
+  /** Who wrote the words: the person, the AI or the sample writer. */
   source?: ContentSource;
+}
+
+/** A picture or video after the first in a post. A video has a cover picture. */
+export interface PostMedia {
+  name: string;
+  alt: string | null;
+  cover: string | null;
+}
+
+/** The version of the same post for the other channel. */
+export interface PostPair {
+  id: string;
+  platform: SocialPlatform;
+  status: PostStatus;
+  sameContent: boolean;
+  source: ContentSource;
+  isSample: boolean;
+  liveConfirmed: boolean;
+}
+
+/** A post that is really on Facebook or Instagram: where it is and what can still be done with it. */
+export interface LivePost {
+  link: string | null;
+  canEdit: boolean;
+  canDelete: boolean;
+  canSwitchComments: boolean;
+  commentsOff: boolean;
+  editedAtUtc: string | null;
+  removedAtUtc: string | null;
 }
 
 export interface Post {
@@ -179,10 +240,30 @@ export interface Post {
   scheduledTimeZone: string | null;
   source: ContentSource;
   isSample: boolean;
+  /** Text from the sample writer that the person confirmed for the real account when they scheduled it. */
+  liveConfirmed: boolean;
   characterCount: number;
   characterLimit: number;
   createdAtUtc: string;
   updatedAtUtc: string;
+  more: PostMedia[];
+  firstComment: string | null;
+  collaborators: string[];
+  commentsOff: boolean;
+  reelOnly: boolean;
+  pairId: string | null;
+  /** Filled in when one post is opened, not in lists. */
+  pair: PostPair | null;
+  publishedAtUtc: string | null;
+  live: LivePost | null;
+}
+
+/** The new text for a live Facebook post. */
+export interface LivePostEdit {
+  hook: string | null;
+  caption: string;
+  callToAction: string | null;
+  hashtags: string[];
 }
 
 export interface MediaUpload {
@@ -210,6 +291,8 @@ export interface MediaTicket {
 export interface ScheduleInput {
   scheduledLocal: string;
   timeZone: string;
+  /** "I've read this text and want it posted live", for text from the sample writer. Left out, what was said before still counts. */
+  confirmDemoText?: boolean;
 }
 
 export interface CalendarWindow {
@@ -220,6 +303,22 @@ export interface CalendarWindow {
   items: Post[];
   /** Drafts have no date yet. */
   drafts: Post[];
+  /** Scheduled and published stories on the same days. */
+  stories: CalendarStory[];
+}
+
+export interface CalendarStory {
+  id: string;
+  title: string;
+  channels: SocialPlatform[];
+  slideCount: number;
+  status: PostStatus;
+  atUtc: string;
+  timeZone: string | null;
+  frameName: string | null;
+  source: ContentSource;
+  isSample: boolean;
+  liveConfirmed: boolean;
 }
 
 export interface PublishRequest {
@@ -243,6 +342,19 @@ export interface PublishResult {
   textPreview: string;
   isDemoContent: boolean;
   at: string;
+  /** The connection was lost while it was being sent, so it may be live. */
+  unsure?: boolean;
+  /** The saved post it belongs to, while there still is one. Only in the publish log. */
+  savedPostId?: string | null;
+}
+
+/** How far a post or story that is being sent has got. */
+export interface PublishProgress {
+  stage: 'uploading' | 'processing' | 'publishing' | 'finishing';
+  percent: number | null;
+  startedAt: string;
+  /** For a story: which slide, on which channel. */
+  detail: string | null;
 }
 
 export interface SystemStatus {
@@ -255,12 +367,23 @@ export interface SystemStatus {
   schedulePollSeconds: number;
   /** True when Meta__PublicBaseUrl is a usable https address, so Instagram can download a post's picture. */
   publicMediaConfigured: boolean;
+  /** The login uses a configuration made in the Meta app, which alone decides what Facebook asks for. */
+  loginConfigurationUsed: boolean;
+  /** Which version of the app the server fits. See SERVER_VERSION. */
+  serverVersion?: number;
 }
 
-/** What "Publish now" returns: the post as it is now, and what happened to it. */
+/** The server version this app needs. Goes up together with ServerVersion in the API's ContentController. */
+export const SERVER_VERSION = 1;
+
+/**
+ * What "Publish now" returns: the post as it is now, and what happened to it. A video takes a while, so there is no result yet
+ * but a progress; ask again until there is one.
+ */
 export interface PostPublishResult {
   post: Post;
-  result: PublishResult;
+  result: PublishResult | null;
+  progress: PublishProgress | null;
 }
 
 export const PLATFORM_LIMITS: Record<SocialPlatform, { chars: number; hashtags?: number }> = {
@@ -464,8 +587,15 @@ export interface WeekdayAverage {
   daysCounted: number;
 }
 
+export type PostKind = 'photo' | 'album' | 'video' | 'reel' | 'story' | 'text';
+
 export interface TopPost {
-  postId: string;
+  /** The SocialSphere post, when it was made here. */
+  postId: string | null;
+  /** The row with a real post's numbers; its picture comes from /analytics/posts/{id}/picture. */
+  remoteId: string | null;
+  kind: PostKind;
+  link: string | null;
   platform: SocialPlatform;
   hook: string | null;
   caption: string;
@@ -477,6 +607,36 @@ export interface TopPost {
   hashtagCount: number;
   metrics: MetricTotals;
   isSample: boolean;
+}
+
+/** Whether a channel's real statistics are being collected, and what to do when they aren't. */
+export interface StatsChannel {
+  platform: SocialPlatform;
+  name: string | null;
+  connected: boolean;
+  on: boolean;
+  turnOn: FeatureKey | null;
+  followers: number | null;
+  updatedAt: string | null;
+  note: string | null;
+}
+
+/** How people reacted. With real numbers these are the reactions to the posts published in the period. */
+export interface ReactionMix {
+  likes: number;
+  comments: number;
+  shares: number;
+  saves: number;
+  fromPosts: boolean;
+}
+
+/** A part of the day in which posts did well, on the person's own clock. */
+export interface BestTime {
+  fromHour: number;
+  toHour: number;
+  posts: number;
+  averageEngagements: number;
+  lift: number;
 }
 
 export type AnalyticsDays = 7 | 14 | 30;
@@ -505,6 +665,11 @@ export interface Analytics {
   publishedPosts: number;
   publishedPostsWithoutData: number;
   generatedAtUtc: string;
+  mix: ReactionMix;
+  bestTimes: BestTime[];
+  channels: StatsChannel[];
+  /** New numbers are being fetched right now. */
+  updating: boolean;
 }
 
 // ---------- Growth Advisor ----------
@@ -617,6 +782,34 @@ export interface StoryInput {
   /** Only used when a story is created. */
   source?: ContentSource;
   slides: StorySlide[];
+  /** For a scheduled story: the slides drawn again, so what goes up is what was saved. */
+  frames?: string[];
+}
+
+/** What happened to one slide on one channel. */
+export interface StorySend {
+  channel: SocialPlatform;
+  slide: number;
+  sent: boolean;
+  simulated: boolean;
+  unsure: boolean;
+  error: string | null;
+}
+
+/** Publish a story now, or (with a time) schedule it. `frames` has one uploaded file per slide. */
+export interface StoryPublishRequest {
+  channels: SocialPlatform[];
+  frames: string[];
+  confirmDemoText?: boolean;
+  onlyMissing?: boolean;
+  scheduledLocal?: string;
+  timeZone?: string;
+}
+
+export interface StoryPublish {
+  story: Story;
+  progress: PublishProgress | null;
+  results: PublishResult[];
 }
 
 export interface Story {
@@ -629,9 +822,17 @@ export interface Story {
   objective: string | null;
   source: ContentSource;
   isSample: boolean;
+  /** A story from the sample writer that the person confirmed for the real account when they scheduled it. */
+  liveConfirmed: boolean;
   slides: StorySlide[];
   createdAtUtc: string;
   updatedAtUtc: string;
+  status: PostStatus;
+  channels: SocialPlatform[];
+  scheduledAtUtc: string | null;
+  scheduledTimeZone: string | null;
+  publishedAtUtc: string | null;
+  sends: StorySend[];
 }
 
 export interface StorySummary {
@@ -643,6 +844,10 @@ export interface StorySummary {
   isSample: boolean;
   firstSlide: StorySlide | null;
   updatedAtUtc: string;
+  status: PostStatus;
+  channels: SocialPlatform[];
+  scheduledAtUtc: string | null;
+  publishedAtUtc: string | null;
 }
 
 export interface StoryGenerateRequest {
@@ -694,4 +899,205 @@ export interface StoryRefineResult {
   slides: StorySlide[];
   changedSlides: number[];
   suggestedTitle: string | null;
+}
+
+// ---------- Profiles ----------
+
+export type PageFieldKind = 'text' | 'longtext' | 'phone' | 'email' | 'url' | 'address' | 'hours' | 'toggle' | 'choice' | 'words';
+export type PageFieldGroup = 'about' | 'contact' | 'hours' | 'more' | 'people' | 'safety' | 'visibility';
+
+/** One detail or setting of a Facebook Page. `value` is always text; an address and opening hours are small blocks of JSON. */
+export interface PageField {
+  key: string;
+  label: string;
+  help: string;
+  kind: PageFieldKind;
+  group: PageFieldGroup;
+  value: string;
+  max: number | null;
+  choices: { value: string; label: string }[] | null;
+  /** A question to ask before the change is made. */
+  warn: string | null;
+}
+
+export interface ProfileChange {
+  id: string;
+  field: string;
+  label: string;
+  oldValue: string | null;
+  newValue: string | null;
+  isUndo: boolean;
+  canUndo: boolean;
+  at: string;
+}
+
+export interface FacebookProfile {
+  connected: boolean;
+  canEdit: boolean;
+  why: string | null;
+  turnOn: FeatureKey | null;
+  name: string | null;
+  username: string | null;
+  link: string | null;
+  category: string | null;
+  followers: number;
+  verified: boolean;
+  hasPicture: boolean;
+  hasCover: boolean;
+  canChangeCover: boolean;
+  fields: PageField[];
+  settings: PageField[];
+  missing: string[];
+  complete: number;
+  history: ProfileChange[];
+}
+
+export interface SaveProfileResult {
+  saved: string[];
+  failed: Record<string, string>;
+  profile: FacebookProfile;
+}
+
+/** Text written here for Instagram, to be pasted into Instagram by the person, and whether it is there yet. */
+export interface InstagramPlan {
+  name: string | null;
+  bio: string | null;
+  website: string | null;
+  savedAt: string;
+  nameLive: boolean;
+  bioLive: boolean;
+  websiteLive: boolean;
+  allLive: boolean;
+}
+
+export interface InstagramProfile {
+  connected: boolean;
+  why: string | null;
+  username: string | null;
+  name: string | null;
+  bio: string | null;
+  website: string | null;
+  hasPicture: boolean;
+  followers: number;
+  following: number;
+  posts: number;
+  plan: InstagramPlan | null;
+  missing: string[];
+  complete: number;
+  canSwitchComments: boolean;
+}
+
+export interface InstagramPostSwitch {
+  id: string;
+  text: string;
+  link: string | null;
+  at: string;
+  likes: number;
+  comments: number;
+  commentsOn: boolean;
+}
+
+export interface ProfileSuggestRequest {
+  for: 'instagram-bio' | 'instagram-name' | 'facebook-about' | 'facebook-description';
+  about: string;
+  place?: string | null;
+  callToAction?: string | null;
+  tone: Tone;
+  emojis: boolean;
+  current?: string | null;
+}
+
+/** Short texts to choose from, and who wrote them. */
+export interface Suggestions {
+  source: ContentSource;
+  sourceLabel: string;
+  notice: string | null;
+  options: string[];
+  kind: string | null;
+}
+
+// ---------- Inbox ----------
+
+/** Whether one part of the Inbox works for a channel, and what to do when it doesn't. */
+export interface InboxChannel {
+  platform: SocialPlatform;
+  ready: boolean;
+  canAnswer: boolean;
+  why: string | null;
+  turnOn: FeatureKey | null;
+}
+
+export interface InboxReply {
+  id: string;
+  text: string;
+  author: string | null;
+  at: string;
+  byUs: boolean;
+  hidden: boolean;
+  canHide: boolean;
+}
+
+export interface InboxComment {
+  platform: SocialPlatform;
+  id: string;
+  text: string;
+  author: string | null;
+  at: string;
+  likes: number;
+  hidden: boolean;
+  canHide: boolean;
+  canLike: boolean;
+  likedByUs: boolean;
+  answered: boolean;
+  done: boolean;
+  postText: string;
+  postLink: string | null;
+  replies: InboxReply[];
+}
+
+export interface InboxComments {
+  channels: InboxChannel[];
+  comments: InboxComment[];
+  readAt: string;
+}
+
+export interface InboxConversation {
+  platform: SocialPlatform;
+  id: string;
+  person: string;
+  lastText: string;
+  lastByUs: boolean;
+  at: string;
+  unread: number;
+  done: boolean;
+}
+
+export interface InboxConversations {
+  channels: InboxChannel[];
+  conversations: InboxConversation[];
+  readAt: string;
+}
+
+export interface InboxMessage {
+  id: string;
+  text: string;
+  byUs: boolean;
+  at: string;
+  hasAttachment: boolean;
+}
+
+export interface InboxThread {
+  platform: SocialPlatform;
+  id: string;
+  messages: InboxMessage[];
+  /** An answer can be sent until then. Null when the 24 hours are over. */
+  answerUntil: string | null;
+}
+
+export interface ReplySuggestRequest {
+  text: string;
+  post?: string | null;
+  author?: string | null;
+  notes?: string | null;
+  tone: Tone;
 }

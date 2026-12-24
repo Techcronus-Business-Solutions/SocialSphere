@@ -59,17 +59,31 @@ public sealed class DashboardService(AppDbContext db, CurrentUser current, TimeP
                               || await db.AnalyticsRecords.AnyAsync(a => a.UserId == uid && a.IsSample, ct));
     }
 
+    /// <summary>How many days Meta may be behind with real numbers.</summary>
+    private const int MaxDelayDays = 3;
+
     private async Task<PerformanceSummaryDto?> BuildPerformanceAsync(Guid uid, TimeZoneInfo zone, DateTime nowUtc, CancellationToken ct)
     {
         // Last 7 full days (ending yesterday in the user's zone) versus the 7 days before.
         var to = TimeZones.LocalDate(nowUtc, zone).AddDays(-1);
         var from = to.AddDays(-6);
-        var previousFrom = from.AddDays(-7);
+        var earliest = from.AddDays(-7 - MaxDelayDays);
 
         var rows = await db.AnalyticsRecords
-            .Where(a => a.UserId == uid && a.PostId == null && a.Date >= previousFrom && a.Date <= to)
+            .Where(a => a.UserId == uid && a.PostId == null && a.Date >= earliest && a.Date <= to)
             .Select(a => new MetricRow(a.Date, a.Platform, a.Reach, a.Engagements, a.FollowersGained, a.IsSample))
             .ToListAsync(ct);
+        // As soon as there are real numbers, sample numbers are left out.
+        if (rows.Any(r => !r.IsSample)) rows = rows.Where(r => !r.IsSample).ToList();
+        if (rows.Count == 0) return null;
+
+        // Meta counts with a delay, so the seven days end on the last day that has real numbers.
+        if (!rows[0].IsSample && rows.Max(r => r.Date) is var newest && newest < to && newest >= to.AddDays(-MaxDelayDays))
+        {
+            to = newest;
+            from = to.AddDays(-6);
+        }
+        rows = rows.Where(r => r.Date >= from.AddDays(-7) && r.Date <= to).ToList();
         if (rows.Count == 0) return null;
 
         var current = rows.Where(r => r.Date >= from).ToList();

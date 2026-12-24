@@ -12,29 +12,32 @@ public sealed class MediaUsage(AppDbContext db, MediaStore store, ILogger<MediaU
     public async Task<HashSet<string>> UsedNamesAsync(Guid uid, CancellationToken ct)
     {
         var used = new HashSet<string>();
-        var posts = await db.Posts.Where(p => p.UserId == uid && (p.ImagePath != null || p.VideoPath != null))
-            .Select(p => new { p.ImagePath, p.VideoPath }).ToListAsync(ct);
+        var posts = await db.Posts.Where(p => p.UserId == uid && (p.ImagePath != null || p.VideoPath != null || p.GalleryJson != null))
+            .Select(p => new { p.ImagePath, p.VideoPath, p.GalleryJson }).ToListAsync(ct);
         foreach (var p in posts)
         {
             if (p.ImagePath is not null) used.Add(p.ImagePath);
             if (p.VideoPath is not null) used.Add(p.VideoPath);
+            foreach (var name in MediaStore.NamesIn(p.GalleryJson)) used.Add(name);
         }
-        foreach (var json in await db.Stories.Where(s => s.UserId == uid).Select(s => s.SlidesJson).ToListAsync(ct))
-            foreach (var name in MediaStore.NamesIn(json)) used.Add(name);
+        foreach (var s in await db.Stories.Where(s => s.UserId == uid).Select(s => new { s.SlidesJson, s.FramesJson }).ToListAsync(ct))
+        {
+            foreach (var name in MediaStore.NamesIn(s.SlidesJson)) used.Add(name);
+            foreach (var name in MediaStore.NamesIn(s.FramesJson)) used.Add(name);
+        }
         return used;
     }
 
     public async Task<bool> IsUsedAsync(Guid uid, string name, CancellationToken ct)
     {
-        if (await db.Posts.AnyAsync(p => p.UserId == uid && (p.ImagePath == name || p.VideoPath == name), ct)) return true;
-        return await db.Stories.AnyAsync(s => s.UserId == uid && s.SlidesJson.Contains(name), ct);
+        return await UsedByAsync(uid, name, ct) is not null;
     }
 
     /// <summary>What uses the file, in words, for the "can't delete" message. Null when nothing does.</summary>
     public async Task<string?> UsedByAsync(Guid uid, string name, CancellationToken ct)
     {
-        if (await db.Posts.AnyAsync(p => p.UserId == uid && (p.ImagePath == name || p.VideoPath == name), ct)) return "a post";
-        if (await db.Stories.AnyAsync(s => s.UserId == uid && s.SlidesJson.Contains(name), ct)) return "a story";
+        if (await db.Posts.AnyAsync(p => p.UserId == uid && (p.ImagePath == name || p.VideoPath == name || (p.GalleryJson != null && p.GalleryJson.Contains(name))), ct)) return "a post";
+        if (await db.Stories.AnyAsync(s => s.UserId == uid && (s.SlidesJson.Contains(name) || (s.FramesJson != null && s.FramesJson.Contains(name))), ct)) return "a story";
         return null;
     }
 

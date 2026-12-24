@@ -5,7 +5,10 @@ public sealed class DemoOptions
 {
     public const string Section = "Demo";
 
-    /// <summary>Allows the one-click "Use the demo account" sign-in and the "Reset demo data" action. Turn off for any shared deployment.</summary>
+    /// <summary>
+    /// Creates the demo workspace in an empty database and allows signing in to it and "Reset demo data". Its password is public,
+    /// so a published server has it turned off (appsettings.Production.json).
+    /// </summary>
     public bool Enabled { get; set; } = true;
 
     public string Email { get; set; } = "demo@socialsphere.ai";

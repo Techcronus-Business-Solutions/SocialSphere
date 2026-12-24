@@ -7,6 +7,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>4c02b295-af50-4926-a8f2-951d677ef062</UserSecretsId>
+    <!-- Keys and uploads belong to the copy that made them. They are never part of a published one. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);App_Data\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

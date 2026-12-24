@@ -1,8 +1,10 @@
 import { Component, computed, inject, input, isDevMode, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { MatIconModule } from '@angular/material/icon';
 import { AccountStateService } from '../../core/account-state.service';
 import { ApiService, errorMessage } from '../../core/api.service';
-import { AccountStatus, PublishResult, SocialPlatform } from '../../core/models';
+import { FeatureAccessService } from '../../core/feature-access.service';
+import { AccountStatus, FeatureKey, PublishResult, SocialPlatform } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { ZonedDatePipe } from '../../shared/zoned-date.pipe';
 
@@ -34,7 +36,7 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
 
 @Component({
   selector: 'app-account-card',
-  imports: [ReactiveFormsModule, ZonedDatePipe],
+  imports: [ReactiveFormsModule, ZonedDatePipe, MatIconModule],
   template: `
     @let a = account();
     <section class="card account" [class.configured]="a.configured">
@@ -138,8 +140,41 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
           </p>
         }
 
+        @if (a.configured && a.verification === 'Verified' && a.features.length) {
+          <div class="features">
+            <h3>What SocialSphere can do here</h3>
+            <ul>
+              <li class="on">
+                <mat-icon aria-hidden="true">check_circle</mat-icon>
+                <span class="what"><strong>Publish posts</strong><span class="small muted">{{ a.platform === 'Facebook' ? 'Pictures, videos, Reels and stories. Change or delete them afterwards.' : 'Pictures, videos, Reels and stories.' }}</span></span>
+              </li>
+              @for (f of a.features; track f.key) {
+                <li [class.on]="f.on">
+                  <mat-icon aria-hidden="true">{{ f.on ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                  <span class="what"><strong>{{ f.name }}</strong><span class="small muted">{{ f.description }}</span></span>
+                  @if (!f.on) {
+                    <button type="button" (click)="turnOn([f.key])" [disabled]="!!busy() || !!access.opening()">{{ access.opening() === a.platform + ':' + f.key ? 'Opening…' : 'Turn on' }}</button>
+                  }
+                </li>
+              }
+            </ul>
+            @if (off().length > 1) {
+              <div class="row"><button type="button" class="link" (click)="turnOn(off())" [disabled]="!!busy() || !!access.opening()">Turn on everything at once</button></div>
+            }
+            <p class="small muted">Facebook asks you to approve each one. Turn on only what you use; you can take any of it back in your Facebook settings.</p>
+            @if (advanced && missing().length) {
+              <details class="setup">
+                <summary>For administrators: something won’t turn on?</summary>
+                <p>{{ configured() ? 'Your login uses a configuration from your Meta app, and Facebook asks only for what is in it. Add these permissions to it: your app, Facebook Login for Business, Configurations.' : 'If Facebook’s window had no switch for these permissions, add them to a use case of your Meta app first: Dashboard, your use case, Customize, Add.' }}</p>
+                <pre>{{ missing().join('\n') }}</pre>
+                <div class="row"><button type="button" (click)="copyMissing()"><mat-icon aria-hidden="true">content_copy</mat-icon>Copy the list</button></div>
+              </details>
+            }
+          </div>
+        }
+
         <footer class="row">
-          <button class="primary" (click)="connect()" [disabled]="!!busy() || loginUnavailable()">
+          <button [class.primary]="!a.configured || a.verification !== 'Verified'" (click)="connect()" [disabled]="!!busy() || loginUnavailable()">
             {{ busy() === 'connect' ? 'Opening Facebook…' : (a.configured ? 'Reconnect with ' : 'Connect with ') + a.platform }}
           </button>
           @if (a.configured) {
@@ -257,6 +292,19 @@ const HELP: Record<SocialPlatform, { idLabel: string; idHint: string; tokenHint:
     .mark.yes { background: var(--ok-bg); color: var(--ok); }
     .mark.no { background: var(--bad-bg); color: var(--bad); }
     .mark.unknown { background: #eef0f3; color: var(--muted); }
+    .features { display: grid; gap: 10px; }
+    .features ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 10px; }
+    .features li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; }
+    .features li + li { border-top: 1px solid var(--border); }
+    .features li > mat-icon { color: #a9a3b8; font-size: 20px; width: 20px; height: 20px; flex: none; }
+    .features li.on > mat-icon { color: var(--ok); }
+    .features .what { display: grid; gap: 1px; flex: 1; min-width: 0; font-size: 0.92rem; }
+    .setup { font-size: 0.88rem; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; background: #fbfcfe; }
+    .setup summary { cursor: pointer; font-weight: 600; }
+    .setup p { margin: 8px 0; }
+    .setup pre { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: #f1f3f6; font-size: 0.85rem; overflow-x: auto; }
+    .setup button mat-icon { font-size: 18px; width: 18px; height: 18px; }
+    .features li button { flex: none; padding: 6px 12px !important; font-size: 0.85rem !important; }
     .confirm { border: 1px solid var(--border); border-radius: 10px; padding: 12px; background: #fbfcfe; }
     .advanced { font-size: 0.9rem; display: grid; gap: 12px; }
     .advanced summary { cursor: pointer; font-weight: 600; color: var(--muted); }
@@ -275,7 +323,21 @@ export class AccountCardComponent {
   /** Technical options (account ID, token, manual setup). Shown only in development builds. */
   protected readonly advanced = isDevMode();
 
+  protected readonly access = inject(FeatureAccessService);
+
   readonly account = input.required<AccountStatus>();
+  protected readonly off = computed(() => this.account().features.filter((f) => !f.on && f.offered).map((f) => f.key));
+  /** What to add in the Meta app before the rest can be turned on. For whoever runs the server. */
+  protected readonly missing = computed(() => [...new Set(this.account().features.filter((f) => !f.on && f.offered).flatMap((f) => f.missing ?? []))]);
+  protected readonly configured = computed(() => !!this.state.system()?.loginConfigurationUsed);
+
+  protected copyMissing(): void {
+    navigator.clipboard.writeText(this.missing().join('\n')).then(
+      () => this.toast.show('Copied.', 'success'),
+      () => this.toast.show('Your browser didn’t allow copying. Select the list and copy it yourself.', 'warn'),
+    );
+  }
+
   readonly help = computed(() => HELP[this.account().platform]);
   /** True once the server has said it has no Meta app ID and secret, which "Connect with Facebook" needs. */
   readonly loginUnavailable = computed(() => this.state.system()?.appCredentialsConfigured === false);
@@ -361,6 +423,10 @@ export class AccountCardComponent {
     });
   }
 
+  protected turnOn(features: FeatureKey[]): void {
+    this.access.turnOn(this.account().platform, features, '/settings/accounts');
+  }
+
   openTest(): void {
     this.testResult.set(null);
     this.testOpen.set(true);
@@ -385,7 +451,7 @@ export class AccountCardComponent {
 
   remove(): void {
     this.toast
-      .confirm(`Disconnect ${this.account().platform}? SocialSphere will stop posting to it.`, 'Disconnect')
+      .confirm(`Disconnect ${this.account().platform}? SocialSphere stops posting to it and deletes its statistics here. Nothing changes on ${this.account().platform}.`, 'Disconnect')
       .subscribe((yes) => { if (yes) this.removeNow(); });
   }
 

@@ -98,7 +98,45 @@ public sealed class StoryRequest
 
     [Required]
     public List<StorySlideDto>? Slides { get; set; }
+
+    /// <summary>For a story that is scheduled: the slides drawn again after a change, so what goes up is what was saved.</summary>
+    [MaxLength(12)]
+    public List<string>? Frames { get; set; }
 }
+
+/// <summary>Publish a story now, or (with a time) schedule it.</summary>
+public sealed class StoryPublishRequest
+{
+    /// <summary>Instagram, Facebook or both.</summary>
+    [Required, MinLength(1, ErrorMessage = "Choose where the story goes."), MaxLength(2)]
+    public List<SocialPlatform> Channels { get; set; } = [];
+
+    /// <summary>One uploaded file per slide, in order: the slide drawn as a 1080 × 1920 JPEG, or the slide's video.</summary>
+    [Required, MinLength(1, ErrorMessage = "The story has no slides to send."), MaxLength(12)]
+    public List<string> Frames { get; set; } = [];
+
+    /// <summary>"I've read this and want it posted live", for a story written by the sample writer. A scheduled story remembers it.</summary>
+    public bool ConfirmDemoText { get; set; }
+
+    /// <summary>Send only the slides that didn't go up last time.</summary>
+    public bool OnlyMissing { get; set; }
+
+    [StringLength(32)]
+    public string? ScheduledLocal { get; set; }
+
+    [StringLength(64)]
+    public string? TimeZone { get; set; }
+}
+
+/// <summary>What happened to one slide on one channel.</summary>
+public sealed record StorySendDto(SocialPlatform Channel, int Slide, bool Sent, bool Simulated, bool Unsure, string? Error);
+
+/// <summary>A story being sent, or how it went.</summary>
+public sealed record StoryPublishDto(StoryDto Story, PublishProgressDto? Progress, IReadOnlyList<PublishResultDto> Results);
+
+/// <summary>A scheduled or published story on the calendar.</summary>
+public sealed record CalendarStoryDto(Guid Id, string Title, IReadOnlyList<string> Channels, int SlideCount, PostStatus Status, DateTimeOffset AtUtc, string? TimeZone, string? FrameName,
+    ContentSource Source, bool IsSample, bool LiveConfirmed);
 
 public sealed record StoryDto(
     Guid Id,
@@ -110,9 +148,18 @@ public sealed record StoryDto(
     string? Objective,
     ContentSource Source,
     bool IsSample,
+    /// <summary>The person has confirmed that this scheduled story from the sample writer may go to the real account.</summary>
+    bool LiveConfirmed,
     IReadOnlyList<StorySlideDto> Slides,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    PostStatus Status,
+    IReadOnlyList<string> Channels,
+    DateTimeOffset? ScheduledAtUtc,
+    string? ScheduledTimeZone,
+    DateTimeOffset? PublishedAtUtc,
+    /// <summary>For each slide and channel, whether it went up. Only filled in after a publish.</summary>
+    IReadOnlyList<StorySendDto> Sends);
 
 /// <summary>A story in the "My stories" list. The first slide is included so it can be drawn as a thumbnail.</summary>
 public sealed record StorySummaryDto(
@@ -123,7 +170,11 @@ public sealed record StorySummaryDto(
     ContentSource Source,
     bool IsSample,
     StorySlideDto? FirstSlide,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    PostStatus Status,
+    IReadOnlyList<string> Channels,
+    DateTimeOffset? ScheduledAtUtc,
+    DateTimeOffset? PublishedAtUtc);
 
 // ---------- The AI story writer ----------
 

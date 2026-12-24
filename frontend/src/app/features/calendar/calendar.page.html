@@ -52,19 +52,21 @@
           @for (week of weeks(); track week[0]) {
             <div class="week-row" role="row">
               @for (day of week; track day) {
-                <div class="cell" role="gridcell" [class.other]="view() === 'month' && !inMonth(day)" [class.today]="day === today()" [attr.aria-label]="cellLabel(day)">
+                <div class="cell" role="gridcell" [class.other]="view() === 'month' && !inMonth(day)" [class.today]="day === today()" [class.drop]="dropDay() === day" [attr.aria-label]="cellLabel(day)" [attr.data-day]="day"
+                     (dragover)="dragOver($event, day)" (drop)="drop($event, day)">
                   <button type="button" class="num" (click)="openWeek(day)" [attr.aria-label]="'Open the week of ' + longDay(day)">{{ dayNumber(day) }}</button>
-                  @for (p of dayPosts(day).slice(0, view() === 'week' ? 50 : chipsPerDay); track p.id) {
-                    <button type="button" class="chip" [class]="p.platform" [class.done]="isDone(p)" [class.past]="isPast(p)" [class.sel]="selected()?.id === p.id" [class.big]="view() === 'week'"
-                            [attr.aria-label]="chipLabel(p)" [attr.aria-pressed]="selected()?.id === p.id" (click)="select(p)">
-                      @if (view() === 'week' && p.imageName) { <span class="mini"><app-media-image [name]="p.imageName" /></span> }
-                      <span class="tm">{{ timeOf(p) }}</span>
-                      <span class="txt">{{ titleOf(p) }}</span>
-                      @if (isDone(p)) { <mat-icon class="st" aria-hidden="true">check_circle</mat-icon> }
+                  @for (e of dayEntries(day).slice(0, view() === 'week' ? 50 : chipsPerDay); track e.id) {
+                    <button type="button" class="chip" [class]="e.platforms.length > 1 ? 'Both' : e.platforms[0]" [class.done]="isDone(e)" [class.past]="isPast(e)" [class.held]="heldBack(e)" [class.sel]="(selected()?.id ?? selectedStory()?.id) === e.id" [class.big]="view() === 'week'"
+                            [attr.draggable]="canDrag(e)" (dragstart)="dragStart($event, e, null)" (dragend)="dragEnd()"
+                            [attr.aria-label]="chipLabel(e)" [attr.aria-pressed]="(selected()?.id ?? selectedStory()?.id) === e.id" (click)="select(e)">
+                      @if (view() === 'week' && e.image) { <span class="mini"><app-media-image [name]="e.image" /></span> }
+                      <span class="tm">{{ timeOf(e) }}</span>
+                      <span class="txt">{{ e.kind === 'story' ? 'Story: ' + e.title : e.title }}</span>
+                      @if (isDone(e)) { <mat-icon class="st" aria-hidden="true">check_circle</mat-icon> }
                     </button>
                   }
-                  @if (view() === 'month' && dayPosts(day).length > chipsPerDay) {
-                    <button type="button" class="more" (click)="openWeek(day)">+{{ dayPosts(day).length - chipsPerDay }} more</button>
+                  @if (view() === 'month' && dayEntries(day).length > chipsPerDay) {
+                    <button type="button" class="more" (click)="openWeek(day)">+{{ dayEntries(day).length - chipsPerDay }} more</button>
                   }
                 </div>
               }
@@ -76,12 +78,12 @@
           @for (g of listGroups(); track g.day) {
             <section class="day-group" [attr.aria-label]="longDay(g.day)">
               <h3>{{ longDay(g.day) }} @if (g.day === today()) { <span class="badge ok plain">Today</span> }</h3>
-              @for (p of g.posts; track p.id) {
-                <button type="button" class="item" [class.sel]="selected()?.id === p.id" [attr.aria-label]="chipLabel(p)" (click)="select(p)">
-                  <span class="pic">@if (p.imageName) { <app-media-image [name]="p.imageName" [alt]="p.imageAltText ?? ''" /> } @else { <mat-icon aria-hidden="true">image_not_supported</mat-icon> }</span>
-                  <span class="platform-dot" [class]="p.platform" aria-hidden="true">{{ p.platform[0] }}</span>
-                  <span class="meta"><strong>{{ timeOf(p) }}</strong><span class="t">{{ titleOf(p) }}</span><span class="small muted">{{ p.campaignName ?? 'No campaign' }}</span></span>
-                  <span class="badge plain" [class.ok]="p.status === 'Scheduled' && !isPast(p)" [class.warn]="isPast(p)" [class.demo]="isDone(p)">{{ isPast(p) ? 'Time has passed' : statusText(p) }}</span>
+              @for (e of g.entries; track e.id) {
+                <button type="button" class="item" [class.sel]="(selected()?.id ?? selectedStory()?.id) === e.id" [attr.aria-label]="chipLabel(e)" (click)="select(e)">
+                  <span class="pic">@if (e.image) { <app-media-image [name]="e.image" [alt]="e.post?.imageAltText ?? ''" /> } @else { <mat-icon aria-hidden="true">{{ e.kind === 'story' ? 'amp_stories' : 'image_not_supported' }}</mat-icon> }</span>
+                  @for (c of e.platforms; track c) { <span class="platform-dot" [class]="c" aria-hidden="true">{{ c[0] }}</span> }
+                  <span class="meta"><strong>{{ timeOf(e) }}</strong><span class="t">{{ e.title }}</span><span class="small muted">{{ e.kind === 'story' ? 'Story' : e.post?.campaignName ?? 'No campaign' }}</span></span>
+                  <span class="badge plain" [class.ok]="e.status === 'Scheduled' && !isPast(e) && !heldBack(e)" [class.warn]="isPast(e)" [class.demo]="isDone(e) || heldBack(e)">{{ isPast(e) ? 'Time has passed' : heldBack(e) ? 'Practice only' : statusText(e) }}</span>
                 </button>
               }
             </section>
@@ -101,6 +103,26 @@
 
     <!-- ================= Side panel ================= -->
     <aside class="side">
+      @if (selectedStory(); as st) {
+        <section class="card detail stack" aria-labelledby="story-title">
+          <div class="row">
+            @for (c of st.channels; track c) { <span class="platform-dot" [class]="c" aria-hidden="true">{{ c[0] }}</span> }
+            <h2 id="story-title">Story</h2>
+            <span class="spacer"></span>
+            <button type="button" class="icon" (click)="closePanel()" aria-label="Close details"><mat-icon aria-hidden="true">close</mat-icon></button>
+          </div>
+          <span class="badge plain" [class.ok]="st.status === 'Scheduled' && !isPast(st)" [class.warn]="isPast(st)" [class.demo]="isDone(st)">{{ isPast(st) ? 'Time has passed' : statusText(st) }}</span>
+          <div class="d-main">
+            @if (st.frameName) { <div class="d-pic story"><app-media-image [name]="st.frameName" /></div> }
+            <div class="stack"><strong class="d-title">{{ st.title }}</strong><p class="small muted">{{ st.slideCount }} {{ st.slideCount === 1 ? 'slide' : 'slides' }} for {{ st.channels.join(' and ') }}</p></div>
+          </div>
+          @if (storyWhen(); as w) {
+            <div class="when"><mat-icon aria-hidden="true">{{ isDone(st) ? 'task_alt' : 'event' }}</mat-icon><div><strong>{{ w.day }} at {{ w.time }}</strong><div class="small muted">{{ w.zone }}</div></div></div>
+          }
+          @if (st.status === 'Scheduled' && !isPast(st)) { <app-goes-live [targets]="goesTo()" [confirmed]="st.liveConfirmed" what="story" hint="Open it in the story maker to post it for real." /> }
+          <div class="row"><a class="btn primary" [routerLink]="['/studio/story', st.id]"><mat-icon aria-hidden="true">edit</mat-icon>Open in the story maker</a></div>
+        </section>
+      }
       @if (selected(); as p) {
         <section class="card detail stack" aria-labelledby="detail-title">
           <div class="row">
@@ -134,6 +156,9 @@
               </div>
             </div>
           }
+          @if (p.status === 'Scheduled' && !isPast(p) && !rescheduling()) {
+            <app-goes-live [targets]="goesTo()" [confirmed]="p.liveConfirmed" [offer]="true" [busy]="working()" (confirm)="confirmLive()" />
+          }
           @if (isPast(p)) {
             <div class="alert warn small" role="status">
               @if (system()?.scheduledPublishingEnabled) {
@@ -144,10 +169,10 @@
             </div>
           }
           @if (isDone(p) && p.status === 'PublishedSimulated') {
-            <p class="small muted">Practice publish. Nothing was posted to {{ p.platform }}.</p>
+            <p class="small muted">Practice publish. Nothing was posted to {{ p.platform }}. The <a routerLink="/publish-log">Publish log</a> says why.</p>
           }
           @if (isDone(p) && p.status === 'Published') {
-            <p class="small muted">Published live to {{ p.platform }}. The link is in the Publish log.</p>
+            <p class="small muted">Published live to {{ p.platform }}.@if (p.live?.link) { <a [href]="p.live!.link" target="_blank" rel="noopener noreferrer">View the post</a> }</p>
           }
 
           <div class="row">
@@ -164,7 +189,7 @@
           @if (!isDone(p) || justPublishedId() === p.id) {
             <div class="pub stack">
               <h3>Publish</h3>
-              <app-publish-panel [post]="p" [blocker]="selectedBlocker()" (published)="onPublished($event)" />
+              <app-publish-panel [post]="p" [blocker]="selectedBlocker()" (changed)="onPublished($event)" />
             </div>
           }
 
@@ -174,7 +199,7 @@
               @if (selectedBlocker(); as why) {
                 <p class="small muted">{{ why }}</p>
               } @else {
-                <app-schedule-form [initial]="selectedStart()" [busy]="working()" [cancellable]="rescheduling()"
+                <app-schedule-form [platform]="p.platform" [targets]="goesTo()" [(confirmed)]="readIt" [initial]="selectedStart()" [busy]="working()" [cancellable]="rescheduling()"
                                    [submitLabel]="p.status === 'Draft' ? 'Schedule post' : 'Save new time'"
                                    (submitted)="schedule($event)" (cancelled)="rescheduling.set(false)" />
               }
@@ -185,9 +210,9 @@
 
       <section class="card stack drafts" aria-labelledby="drafts-title">
         <div class="row"><h2 id="drafts-title">Drafts</h2><span class="spacer"></span><span class="badge plain">{{ drafts().length }}</span></div>
-        <p class="small muted">Drafts have no date yet. Pick one to schedule it.</p>
+        <p class="small muted">Drafts have no date yet. Pick one to schedule it, or drag it onto a day.</p>
         @for (d of drafts(); track d.id) {
-          <button type="button" class="draft" [class.sel]="selected()?.id === d.id" (click)="select(d)">
+          <button type="button" class="draft" [class.sel]="selected()?.id === d.id" (click)="select(d)" draggable="true" (dragstart)="dragStart($event, null, d)" (dragend)="dragEnd()">
             <span class="platform-dot" [class]="d.platform" aria-hidden="true">{{ d.platform[0] }}</span>
             <span class="meta"><span class="t">{{ titleOf(d) }}</span><span class="small muted">{{ d.campaignName ?? 'No campaign' }}</span></span>
           </button>

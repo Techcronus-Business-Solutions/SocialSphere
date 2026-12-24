@@ -63,10 +63,15 @@ public static class ImageInspector
         return w > 0 && h > 0 ? (w, h) : null;
     }
 
-    /// <summary>JPEG: walk the marker segments until the start-of-frame segment, which holds the size.</summary>
+    /// <summary>
+    /// JPEG: walk the marker segments until the start-of-frame segment, which holds the size. Phones often store a photo
+    /// sideways and add an "orientation" note; viewers (and Instagram) turn the picture by it, so the size returned is
+    /// the size as it will be seen: width and height swap when the note says the picture is turned a quarter.
+    /// </summary>
     private static (int, int)? Jpeg(ReadOnlySpan<byte> d)
     {
         var i = 2;
+        var orientation = 1;
         while (i + 3 < d.Length)
         {
             if (d[i] != 0xFF) return null;
@@ -81,17 +86,53 @@ public static class ImageInspector
             var len = Be16(d, i);
             if (len < 2) return null;
 
+            if (marker == 0xE1 && orientation == 1 && len > 8 && i + len <= d.Length)
+                orientation = ExifOrientation(d.Slice(i + 2, len - 2));
+
             var isFrame = marker is >= 0xC0 and <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
             if (isFrame)
             {
                 if (i + 6 >= d.Length) return null;
                 var h = Be16(d, i + 3);
                 var w = Be16(d, i + 5);
-                return w > 0 && h > 0 ? (w, h) : null;
+                if (w <= 0 || h <= 0) return null;
+                return orientation >= 5 ? (h, w) : (w, h);
             }
             i += len;
         }
         return null;
+    }
+
+    private static int Tiff16(ReadOnlySpan<byte> t, int o, bool little) => little ? t[o] | (t[o + 1] << 8) : (t[o] << 8) | t[o + 1];
+    private static long Tiff32(ReadOnlySpan<byte> t, int o, bool little) =>
+        little ? (long)t[o] | ((long)t[o + 1] << 8) | ((long)t[o + 2] << 16) | ((long)t[o + 3] << 24)
+               : ((long)t[o] << 24) | ((long)t[o + 1] << 16) | ((long)t[o + 2] << 8) | t[o + 3];
+
+    /// <summary>
+    /// The EXIF orientation note (1 to 8) from the data of a JPEG's APP1 segment, or 1 ("as stored") when there is none
+    /// or it can't be read. 5 to 8 mean the picture is turned a quarter. Every read is checked against the data's length.
+    /// </summary>
+    private static int ExifOrientation(ReadOnlySpan<byte> seg)
+    {
+        if (seg.Length < 14 || seg[0] != (byte)'E' || seg[1] != (byte)'x' || seg[2] != (byte)'i' || seg[3] != (byte)'f' || seg[4] != 0 || seg[5] != 0) return 1;
+        var t = seg[6..];
+        var little = t[0] == (byte)'I' && t[1] == (byte)'I';
+        if (!little && !(t[0] == (byte)'M' && t[1] == (byte)'M')) return 1;
+        if (t.Length < 8 || Tiff16(t, 2, little) != 0x002A) return 1;
+        var ifd = Tiff32(t, 4, little);
+        if (ifd < 8 || ifd + 2 > t.Length) return 1;
+        var count = Tiff16(t, (int)ifd, little);
+        for (var k = 0; k < count; k++)
+        {
+            var e = ifd + 2 + 12L * k;
+            if (e + 12 > t.Length) return 1;
+            if (Tiff16(t, (int)e, little) == 0x0112)
+            {
+                var v = Tiff16(t, (int)e + 8, little);
+                return v is >= 1 and <= 8 ? v : 1;
+            }
+        }
+        return 1;
     }
 
     /// <summary>WebP: lossy (VP8), lossless (VP8L) or extended (VP8X) header. Animated files are reported so they can be refused.</summary>

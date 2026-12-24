@@ -24,12 +24,13 @@ public sealed class FacebookLoginStore(TimeProvider time, IOptions<MetaOptions> 
     /// <summary>A person can have a few logins open (another tab, a retry) but not an unlimited pile.</summary>
     private const int MaxOpenPerUser = 5;
 
-    public sealed record Pending(Guid UserId, SocialPlatform Platform, string UserToken, IReadOnlyList<MetaGraphClient.FacebookPage> Pages, DateTimeOffset ExpiresAt);
+    /// <param name="AddingFeatures">The login was opened to turn a feature on for the account that is connected already, not to connect a new one.</param>
+    public sealed record Pending(Guid UserId, SocialPlatform Platform, string UserToken, IReadOnlyList<MetaGraphClient.FacebookPage> Pages, DateTimeOffset ExpiresAt, bool AddingFeatures);
 
     /// <summary>Who started a login and for which platform. The platform is fixed here, so a return can't be turned into the other one.</summary>
-    public sealed record Login(Guid UserId, SocialPlatform Platform);
+    public sealed record Login(Guid UserId, SocialPlatform Platform, bool AddingFeatures);
 
-    private sealed record Started(Guid UserId, SocialPlatform Platform, DateTimeOffset ExpiresAt);
+    private sealed record Started(Guid UserId, SocialPlatform Platform, DateTimeOffset ExpiresAt, bool AddingFeatures);
 
     private readonly ConcurrentDictionary<string, Started> _started = new();
     private readonly ConcurrentDictionary<string, Pending> _pending = new();
@@ -37,7 +38,7 @@ public sealed class FacebookLoginStore(TimeProvider time, IOptions<MetaOptions> 
     private TimeSpan Lifetime => TimeSpan.FromSeconds(options.Value.EffectiveLoginSeconds);
 
     /// <summary>Starts a login for this person and returns the state to send to Facebook.</summary>
-    public string Begin(Guid userId, SocialPlatform platform = SocialPlatform.Facebook)
+    public string Begin(Guid userId, SocialPlatform platform = SocialPlatform.Facebook, bool addingFeatures = false)
     {
         Sweep();
 
@@ -47,7 +48,7 @@ public sealed class FacebookLoginStore(TimeProvider time, IOptions<MetaOptions> 
             _started.TryRemove(old.Key, out _);
 
         var state = NewKey();
-        _started[state] = new Started(userId, platform, time.GetUtcNow() + Lifetime);
+        _started[state] = new Started(userId, platform, time.GetUtcNow() + Lifetime, addingFeatures);
         return state;
     }
 
@@ -56,11 +57,11 @@ public sealed class FacebookLoginStore(TimeProvider time, IOptions<MetaOptions> 
     {
         if (string.IsNullOrEmpty(state) || state.Length > 200) return null;
         if (!_started.TryRemove(state, out var s)) return null;
-        return s.ExpiresAt > time.GetUtcNow() ? new Login(s.UserId, s.Platform) : null;
+        return s.ExpiresAt > time.GetUtcNow() ? new Login(s.UserId, s.Platform, s.AddingFeatures) : null;
     }
 
     /// <summary>Holds the Pages Facebook offered while the person picks one. Returns the session ID for the browser.</summary>
-    public string Hold(Guid userId, SocialPlatform platform, string userToken, IReadOnlyList<MetaGraphClient.FacebookPage> pages)
+    public string Hold(Guid userId, SocialPlatform platform, string userToken, IReadOnlyList<MetaGraphClient.FacebookPage> pages, bool addingFeatures = false)
     {
         Sweep();
 
@@ -69,7 +70,7 @@ public sealed class FacebookLoginStore(TimeProvider time, IOptions<MetaOptions> 
             _pending.TryRemove(old.Key, out _);
 
         var id = NewKey();
-        _pending[id] = new Pending(userId, platform, userToken, pages, time.GetUtcNow() + Lifetime);
+        _pending[id] = new Pending(userId, platform, userToken, pages, time.GetUtcNow() + Lifetime, addingFeatures);
         return id;
     }
 

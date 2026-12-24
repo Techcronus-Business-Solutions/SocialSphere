@@ -1,0 +1,172 @@
+@if (loading()) {
+  <div class="wait" role="status"><mat-spinner diameter="28" /><span class="muted">Reading your Page from Facebook…</span></div>
+} @else if (loadError(); as e) {
+  <div class="alert bad" role="alert"><span>{{ e }}</span><div><button type="button" (click)="load()">Try again</button></div></div>
+} @else if (profile(); as p) {
+  @if (!p.connected) {
+    <app-turn-on platform="Facebook" feature="profile" heading="Connect your Facebook Page first" text="Then you can change its description, contact details, opening hours, pictures and settings from here." />
+  } @else {
+    @if (p.turnOn) {
+      <app-turn-on platform="Facebook" feature="profile" heading="Edit your Page from here" text="Facebook asks you to allow this once. Until then you can look, but not change anything." />
+    } @else if (!p.canEdit && p.why) {
+      <div class="alert warn" role="status"><span>{{ p.why }}</span></div>
+    }
+
+    <div class="split">
+      <div class="col">
+        @for (g of groups; track g.key) {
+          @if (fieldsOf(g.key).length) {
+            <section class="card stack" [attr.aria-labelledby]="'fb-' + g.key">
+              <h2 [id]="'fb-' + g.key"><mat-icon aria-hidden="true">{{ g.icon }}</mat-icon>{{ g.title }}</h2>
+              @for (f of fieldsOf(g.key); track f.key) {
+                @switch (f.kind) {
+                  @case ('address') {
+                    <fieldset class="address" [disabled]="!p.canEdit">
+                      <legend>{{ f.label }} <span class="hint">{{ f.help }}</span></legend>
+                      <label class="field wide">Street and number<input type="text" maxlength="150" [value]="address().street" (input)="setAddress('street', $any($event.target).value)" /></label>
+                      <label class="field">City<input type="text" maxlength="150" [value]="address().city" (input)="setAddress('city', $any($event.target).value)" /></label>
+                      <label class="field">Postcode<input type="text" maxlength="20" [value]="address().zip" (input)="setAddress('zip', $any($event.target).value)" /></label>
+                      <label class="field">Country<input type="text" maxlength="100" [value]="address().country" (input)="setAddress('country', $any($event.target).value)" /></label>
+                    </fieldset>
+                  }
+                  @case ('hours') {
+                    <div class="field-like"><span class="hint">{{ f.help }}</span><app-hours-editor [value]="value(f.key)" [disabled]="!p.canEdit" (changed)="set(f.key, $event)" /></div>
+                  }
+                  @case ('choice') {
+                    <label class="field narrow">{{ f.label }} <span class="hint">{{ f.help }}</span>
+                      <select [disabled]="!p.canEdit" [value]="value(f.key)" (change)="set(f.key, $any($event.target).value)">@for (c of f.choices; track c.value) { <option [value]="c.value" [selected]="c.value === value(f.key)">{{ c.label }}</option> }</select>
+                    </label>
+                  }
+                  @case ('longtext') {
+                    <label class="field">{{ f.label }} <span class="hint">{{ f.help }}</span>
+                      <textarea rows="5" [disabled]="!p.canEdit" [attr.maxlength]="f.max" [value]="value(f.key)" (input)="set(f.key, $any($event.target).value)"></textarea>
+                    </label>
+                  }
+                  @default {
+                    <label class="field">{{ f.label }} <span class="hint">{{ f.help }}@if (f.max && f.key === 'about') { {{ value(f.key).length }} of {{ f.max }} characters. }</span>
+                      <input [type]="f.kind === 'url' ? 'url' : 'text'" [attr.inputmode]="f.kind === 'phone' ? 'tel' : f.kind === 'email' ? 'email' : null" [disabled]="!p.canEdit" [attr.maxlength]="f.max" [value]="value(f.key)" (input)="set(f.key, $any($event.target).value)" />
+                    </label>
+                  }
+                }
+                @if (failed()[f.key]; as why) { <p class="error-text" role="alert">{{ why }}</p> }
+                @if (p.canEdit && (f.key === 'about' || f.key === 'description')) {
+                  <app-text-ideas [for]="f.key === 'about' ? 'facebook-about' : 'facebook-description'" [current]="value(f.key)" (chosen)="set(f.key, $event)" />
+                }
+              }
+            </section>
+          }
+        }
+
+        @if (more().length) {
+          <section class="card stack">
+            <button type="button" class="fold" (click)="showMore.set(!showMore())" [attr.aria-expanded]="showMore()"><mat-icon aria-hidden="true">{{ showMore() ? 'expand_less' : 'expand_more' }}</mat-icon>More texts <span class="hint">Company overview, mission, legal notice</span></button>
+            @if (showMore()) {
+              @for (f of more(); track f.key) {
+                <label class="field">{{ f.label }} <span class="hint">{{ f.help }}</span><textarea rows="3" class="short" [disabled]="!p.canEdit" [attr.maxlength]="f.max" [value]="value(f.key)" (input)="set(f.key, $any($event.target).value)"></textarea></label>
+                @if (failed()[f.key]; as why) { <p class="error-text" role="alert">{{ why }}</p> }
+              }
+            }
+          </section>
+        }
+
+        @if (p.settings.length) {
+          <section class="card stack" aria-labelledby="fb-settings">
+            <h2 id="fb-settings"><mat-icon aria-hidden="true">tune</mat-icon>Settings</h2>
+            <p class="small muted">These are saved as soon as you change them.</p>
+            @for (g of settingGroups; track g.key) {
+              @if (settingsOf(g.key).length) {
+                <h3>{{ g.title }}</h3>
+                <ul class="settings">
+                  @for (s of settingsOf(g.key); track s.key) {
+                    <li>
+                      <div class="what"><strong [id]="'set-' + s.key">{{ s.label }}</strong><span class="small muted">{{ s.help }}</span></div>
+                      @switch (s.kind) {
+                        @case ('toggle') {
+                          <button type="button" role="switch" class="switch" [class.on]="s.value === 'true'" [attr.aria-checked]="s.value === 'true'" [attr.aria-labelledby]="'set-' + s.key" [disabled]="!p.canEdit || !!busySetting()" (click)="change(s, s.value === 'true' ? 'false' : 'true')"><i></i></button>
+                        }
+                        @case ('choice') {
+                          <select [attr.aria-labelledby]="'set-' + s.key" [disabled]="!p.canEdit || !!busySetting()" (change)="change(s, $any($event.target).value)">@for (c of s.choices; track c.value) { <option [value]="c.value" [selected]="c.value === s.value">{{ c.label }}</option> }</select>
+                        }
+                        @case ('words') {
+                          <div class="words"><textarea rows="2" class="short" #w [disabled]="!p.canEdit" [value]="s.value" [attr.aria-labelledby]="'set-' + s.key" placeholder="spam, buy followers"></textarea><button type="button" [disabled]="!p.canEdit || !!busySetting()" (click)="change(s, w.value)">{{ busySetting() === s.key ? 'Saving…' : 'Save words' }}</button></div>
+                        }
+                      }
+                      @if (asking()?.field?.key === s.key) {
+                        <div class="alert warn whole" role="alertdialog" [attr.aria-label]="s.label"><span>{{ s.warn }}</span><div class="row"><button type="button" class="danger" (click)="apply(s, asking()!.value)">Yes, change it</button><button type="button" (click)="asking.set(null); load()">No</button></div></div>
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+            }
+          </section>
+        }
+
+        @if (p.history.length) {
+          <section class="card stack" aria-labelledby="fb-history">
+            <h2 id="fb-history"><mat-icon aria-hidden="true">history</mat-icon>Changes made from here</h2>
+            <ul class="history">
+              @for (h of showHistory() ? p.history : p.history.slice(0, 5); track h.id) {
+                <li>
+                  <div class="what"><strong>{{ h.label }}@if (h.isUndo) { <span class="muted"> (undone)</span> }</strong><span class="small muted">@if (h.field === 'picture' || h.field === 'cover') { {{ h.isUndo ? 'Put back' : 'A new picture' }} } @else { {{ shown(h.field, h.oldValue) }} to {{ shown(h.field, h.newValue) }} }</span><span class="small muted">{{ h.at | zonedDate }}</span></div>
+                  @if (h.canUndo && p.canEdit) { <button type="button" (click)="undo(h.id)" [disabled]="!!undoing()"><mat-icon aria-hidden="true">undo</mat-icon>{{ undoing() === h.id ? 'Undoing…' : 'Undo' }}</button> }
+                </li>
+              }
+            </ul>
+            @if (p.history.length > 5) { <div><button type="button" class="link small" (click)="showHistory.set(!showHistory())">{{ showHistory() ? 'Show fewer' : 'Show all ' + p.history.length }}</button></div> }
+          </section>
+        }
+      </div>
+
+      <!-- ================= How visitors see it ================= -->
+      <aside class="side">
+        <section class="card preview" aria-label="How visitors see your Page">
+          <div class="cover">
+            <app-remote-image [source]="p.hasCover ? loadCover : null" [version]="pictureVersion()" icon="panorama" alt="Cover photo" />
+            @if (p.canEdit) {
+              @if (p.canChangeCover) { <button type="button" class="over" (click)="choose('cover')" [disabled]="!!changing()"><mat-icon aria-hidden="true">photo_camera</mat-icon>{{ changing() === 'cover' ? 'Changing…' : 'Change cover' }}</button> }
+            }
+          </div>
+          <div class="who">
+            <div class="pic">
+              <app-remote-image [source]="p.hasPicture ? loadPicture : null" [version]="pictureVersion()" icon="storefront" alt="Profile picture" />
+              @if (p.canEdit) { <button type="button" class="over round" (click)="choose('picture')" [disabled]="!!changing()" aria-label="Change the profile picture"><mat-icon aria-hidden="true">{{ changing() === 'picture' ? 'hourglass_top' : 'photo_camera' }}</mat-icon></button> }
+            </div>
+            <div class="names">
+              <strong>{{ p.name }}@if (p.verified) { <mat-icon class="tick" aria-label="Verified">verified</mat-icon> }</strong>
+              <span class="small muted">{{ p.followers.toLocaleString('en-US') }} followers@if (p.category) {, {{ p.category }} }</span>
+            </div>
+          </div>
+          <p class="intro">{{ value('about') || 'Your short description shows here.' }}</p>
+          <ul class="facts">
+            @if (value('temporary_status') === 'TEMPORARILY_CLOSED') { <li class="closed"><mat-icon aria-hidden="true">block</mat-icon>Temporarily closed</li> }
+            @else if (today(); as t) { <li><mat-icon aria-hidden="true">schedule</mat-icon>{{ t }}</li> }
+            @if (addressText(); as a) { <li><mat-icon aria-hidden="true">location_on</mat-icon>{{ a }}</li> }
+            @if (value('phone'); as v) { <li><mat-icon aria-hidden="true">call</mat-icon>{{ v }}</li> }
+            @if (value('emails'); as v) { <li><mat-icon aria-hidden="true">mail</mat-icon>{{ v }}</li> }
+            @if (value('website'); as v) { <li><mat-icon aria-hidden="true">link</mat-icon>{{ v }}</li> }
+          </ul>
+          @if (p.link) { <a class="btn" [href]="p.link" target="_blank" rel="noopener noreferrer"><mat-icon aria-hidden="true">open_in_new</mat-icon>View on Facebook</a> }
+        </section>
+
+        <section class="card stack complete">
+          <div class="row"><strong>{{ p.complete === 100 ? 'Your Page is complete' : p.complete + '% complete' }}</strong></div>
+          <div class="bar" role="img" [attr.aria-label]="p.complete + ' percent complete'"><i [style.width.%]="p.complete"></i></div>
+          @if (p.missing.length) { <p class="small muted">Still missing: {{ p.missing.join(', ') }}. Visitors look for these first.</p> }
+          @if (p.canEdit && !p.canChangeCover) { <app-turn-on platform="Facebook" feature="cover" [compact]="true" heading="Change your cover photo" text="Facebook asks for this one separately." /> }
+        </section>
+      </aside>
+    </div>
+
+    <input #chooser type="file" class="visually-hidden" accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-hidden="true" (change)="chosen()" />
+    @if (editing(); as ed) { <app-picture-editor [source]="ed.file" title="Choose the part to show" [only]="['square']" (done)="edited($event)" (closed)="editing.set(null)" /> }
+
+    @if (changedKeys().length) {
+      <div class="savebar" role="region" aria-label="Unsaved changes">
+        <span><strong>{{ changedKeys().length === 1 ? '1 change' : changedKeys().length + ' changes' }}</strong> <span class="muted">{{ labels(changedKeys()) }}</span></span>
+        <button type="button" (click)="discard()" [disabled]="saving()">Discard</button>
+        <button type="button" class="primary" (click)="save()" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save on Facebook' }}</button>
+      </div>
+    }
+  }
+}

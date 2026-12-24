@@ -35,8 +35,32 @@ public sealed record PlatformBreakdownDto(SocialPlatform Platform, MetricTotalsD
 /// <summary>Average per calendar day for one day of the week. Day is the English name, Monday first.</summary>
 public sealed record WeekdayDto(string Day, double AverageReach, double AverageEngagements, double EngagementRate, int DaysCounted);
 
+/// <summary>
+/// Whether a channel's real statistics are being collected, and what to do when they aren't.
+/// </summary>
+/// <param name="On">The account allows it and numbers are fetched.</param>
+/// <param name="TurnOn">The feature to turn on, when that is all that is missing.</param>
+/// <param name="Note">Why numbers are missing, when they are.</param>
+public sealed record StatsChannelDto(
+    SocialPlatform Platform, string? Name, bool Connected, bool On, string? TurnOn, int? Followers, DateTimeOffset? UpdatedAt, string? Note);
+
+/// <summary>How people reacted. Real numbers are those of the posts published in the period, up to now.</summary>
+/// <param name="FromPosts">True when they are counted on the period's posts rather than day by day.</param>
+public sealed record ReactionMixDto(int Likes, int Comments, int Shares, int Saves, bool FromPosts);
+
+/// <summary>A part of the day in which posts did well, in the person's own time.</summary>
+/// <param name="FromHour">0 to 23.</param>
+/// <param name="Lift">How much more engagement than the average post, in percent.</param>
+public sealed record BestTimeDto(int FromHour, int ToHour, int Posts, double AverageEngagements, double Lift);
+
+/// <param name="PostId">The SocialSphere post, when it was made here.</param>
+/// <param name="RemoteId">The row holding a real post's numbers; its picture is at /api/analytics/posts/{id}/picture.</param>
+/// <param name="Kind">photo | album | video | reel | story | text</param>
 public sealed record TopPostDto(
-    Guid PostId,
+    Guid? PostId,
+    Guid? RemoteId,
+    string Kind,
+    string? Link,
     SocialPlatform Platform,
     string? Hook,
     string Caption,
@@ -51,7 +75,8 @@ public sealed record TopPostDto(
 
 /// <summary>
 /// Analytics for the signed-in user over the last N days that have data (platforms report with a delay, so the range
-/// ends on the latest day with numbers, never later than yesterday in the user's time zone).
+/// ends on the latest day with numbers, never later than yesterday in the user's time zone). As soon as there are real numbers
+/// from a connected account, sample numbers are left out completely; the two are never added together.
 /// </summary>
 public sealed record AnalyticsDto(
     string TimeZone,
@@ -82,7 +107,13 @@ public sealed record AnalyticsDto(
     IReadOnlyList<TopPostDto> TopPosts,
     int PublishedPosts,
     int PublishedPostsWithoutData,
-    DateTimeOffset GeneratedAtUtc);
+    DateTimeOffset GeneratedAtUtc,
+    ReactionMixDto Mix,
+    /// <summary>The parts of the day that worked best, best first. Empty until there are enough posts to say.</summary>
+    IReadOnlyList<BestTimeDto> BestTimes,
+    IReadOnlyList<StatsChannelDto> Channels,
+    /// <summary>New numbers are being fetched right now.</summary>
+    bool Updating);
 
 // ---------- Growth Advisor ----------
 

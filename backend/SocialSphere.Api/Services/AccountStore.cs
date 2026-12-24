@@ -46,6 +46,7 @@ public sealed class AccountStore
 
         var accountId = req.AccountId.Trim();
         var idChanged = row.ExternalAccountId != accountId;
+        if (idChanged) await ForgetNumbersAsync(row, ct);
         row.DisplayName = req.DisplayName.Trim();
         row.ExternalAccountId = accountId;
 
@@ -82,8 +83,11 @@ public sealed class AccountStore
             _db.SocialAccounts.Add(row);
         }
 
+        if (row.ExternalAccountId != accountId.Trim()) await ForgetNumbersAsync(row, ct);
         row.DisplayName = displayName.Trim();
         row.ExternalAccountId = accountId.Trim();
+        // Whatever stopped the statistics before may be fixed by this login, so they are tried again.
+        row.StatsError = null;
         row.ProtectedAccessToken = _protector.Protect(pageToken);
         row.ProtectedUserToken = _protector.Protect(userToken);
         row.TokenUpdatedAtUtc = DateTime.UtcNow;
@@ -147,10 +151,31 @@ public sealed class AccountStore
         var uid = _current.Id;
         var row = await _db.SocialAccounts.FirstOrDefaultAsync(a => a.UserId == uid && a.Platform == platform, ct);
         if (row is null) return false;
+        await ForgetNumbersAsync(row, ct);
         _db.SocialAccounts.Remove(row);
         await _db.SaveChangesAsync(ct);
         return true;
     }
+
+    /// <summary>
+    /// Deletes everything that was copied from the account: its statistics, the posts' numbers and the planned profile. Done when it
+    /// is disconnected and when another Page or account takes its place, so one account's numbers can never show up as another's.
+    /// </summary>
+    private async Task ForgetNumbersAsync(SocialAccount row, CancellationToken ct)
+    {
+        var (uid, platform) = (row.UserId, row.Platform);
+        _db.AnalyticsRecords.RemoveRange(await _db.AnalyticsRecords.Where(a => a.UserId == uid && a.Platform == platform && !a.IsSample).ToListAsync(ct));
+        _db.RemotePosts.RemoveRange(await _db.RemotePosts.Where(p => p.UserId == uid && p.Platform == platform).ToListAsync(ct));
+        _db.InboxMarks.RemoveRange(await _db.InboxMarks.Where(m => m.UserId == uid && m.Platform == platform).ToListAsync(ct));
+        row.Followers = null;
+        row.StatsSyncedAtUtc = null;
+        row.StatsError = null;
+        row.PlannedName = row.PlannedBio = row.PlannedWebsite = null;
+        row.PlannedAtUtc = null;
+    }
+
+    /// <summary>The service model of a row that has already been loaded.</summary>
+    public StoredAccount Read(SocialAccount row) => ToStored(row);
 
     /// <summary>Decrypts the stored token. Backend use only; never return the result from a controller.</summary>
     public string? UnprotectToken(StoredAccount account)

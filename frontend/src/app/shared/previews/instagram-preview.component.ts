@@ -1,35 +1,33 @@
-import { Component, computed, input, linkedSignal, signal } from '@angular/core';
+import { Component, computed, input, signal } from '@angular/core';
+import { PreviewMedia, SwipeMediaComponent } from './preview-media';
 import { RichTextComponent } from './rich-text';
 
-/** Approximates an Instagram feed post: 4:5 media, action row, truncated caption with "more". */
+/** Approximates an Instagram feed post: pictures to swipe through, action row, truncated caption with "more", first comment. */
 @Component({
   selector: 'app-instagram-preview',
-  imports: [RichTextComponent],
+  imports: [RichTextComponent, SwipeMediaComponent],
   template: `
     <article class="ig">
       @if (isDemo()) { <div class="ribbon">DEMO</div> }
       <header>
         <span class="ring"><span class="avatar">{{ initial() }}</span></span>
         <div class="who">
-          <strong>{{ handleNoAt() }}</strong>
+          <strong>{{ handleNoAt() }}@if (collaborators().length) { <span class="with"> and {{ collaborators().join(', ') }}</span> }</strong>
           @if (isDemo()) { <span class="sub">Sample account</span> }
         </div>
         <span class="dots" [class.demo]="isDemo()">•••</span>
       </header>
 
-      <div class="media">
-        @if (videoUrl() && !vidFailed()) {
-          <video [src]="videoUrl()" [attr.poster]="imageUrl()" controls playsinline preload="none" [attr.aria-label]="altText() || 'Video'" (error)="vidFailed.set(true)"></video>
-          <span class="vid-badge">Video</span>
-        } @else if (imageUrl() && !imgFailed()) {
-          <img [src]="imageUrl()" [alt]="altText()" (error)="imgFailed.set(true)" />
-        } @else {
+      @if (media().length) {
+        <app-swipe-media [media]="media()" />
+      } @else {
+        <div class="media">
           <div class="placeholder">
-            <span class="ph-title">{{ topic() || 'Your image here' }}</span>
-            <span class="ph-sub">{{ imgFailed() ? 'Image URL could not be loaded' : 'Image placeholder · 1080×1350' }}</span>
+            <span class="ph-title">{{ topic() || 'Your picture here' }}</span>
+            <span class="ph-sub">Add a picture or video to see it here</span>
           </div>
-        }
-      </div>
+        </div>
+      }
 
       <div class="actions">
         <svg viewBox="0 0 24 24"><path d="M16.8 3.5c-1.9 0-3.6 1-4.8 2.6C10.8 4.5 9.1 3.5 7.2 3.5 4 3.5 1.5 6.1 1.5 9.4c0 5.9 8.6 10.6 10.5 11.6 1.9-1 10.5-5.7 10.5-11.6 0-3.3-2.5-5.9-5.7-5.9z"/></svg>
@@ -44,6 +42,9 @@ import { RichTextComponent } from './rich-text';
         <p class="caption">
           <strong>{{ handleNoAt() }}</strong>&nbsp;<app-rich-text [text]="shownCaption()" [linksClickable]="false" />@if (truncated()) {<button class="more" (click)="expanded.set(true)">… more</button>}
         </p>
+        @if (firstComment()) {
+          <p class="comment"><strong>{{ handleNoAt() }}</strong>&nbsp;<app-rich-text [text]="firstComment()" [linksClickable]="false" /></p>
+        }
         <p class="time">JUST NOW</p>
       </div>
     </article>
@@ -60,9 +61,8 @@ import { RichTextComponent } from './rich-text';
     .dots { margin-left: auto; letter-spacing: 1px; }
     .dots.demo { margin-right: 34px; }
     .media { position: relative; aspect-ratio: 4 / 5; background: #fafafa; }
-    .media video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
-    .vid-badge { position: absolute; top: 8px; left: 8px; background: rgba(0,0,0,.65); color: #fff; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; pointer-events: none; }
-    .media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .with { font-weight: 400; }
+    .comment { line-height: 1.4; margin: 0; color: #262626; font-size: 13px; overflow-wrap: anywhere; }
     .placeholder { width: 100%; height: 100%; display: grid; place-content: center; text-align: center; gap: 8px; padding: 24px; color: #fff; background: linear-gradient(160deg, #fdba74, #ec4899 55%, #7c3aed); }
     .ph-title { font-size: 22px; font-weight: 700; text-shadow: 0 1px 6px rgba(0,0,0,.2); }
     .ph-sub { font-size: 12px; opacity: .85; }
@@ -82,17 +82,13 @@ import { RichTextComponent } from './rich-text';
 export class InstagramPreviewComponent {
   readonly caption = input.required<string>();
   readonly handle = input('@yourbusiness');
-  readonly imageUrl = input<string | null | undefined>(null);
-  /** A playable address when the post has a video; the picture then serves as its poster. */
-  readonly videoUrl = input<string | null | undefined>(null);
-  readonly altText = input('');
+  readonly media = input<PreviewMedia[]>([]);
+  readonly collaborators = input<string[]>([]);
+  readonly firstComment = input('');
   readonly topic = input('');
   readonly isDemo = input(false);
 
   readonly expanded = signal(false);
-  // Resets whenever a new image URL comes in.
-  readonly imgFailed = linkedSignal(() => (this.imageUrl(), false));
-  readonly vidFailed = linkedSignal(() => (this.videoUrl(), false));
 
   // Instagram's feed truncates captions after about 125 characters.
   private static readonly CUTOFF = 125;

@@ -14,6 +14,14 @@ import {
   Dashboard,
   FacebookLoginStart,
   FacebookPages,
+  FacebookProfile,
+  FeatureKey,
+  InboxComments,
+  InboxConversations,
+  InboxThread,
+  InstagramPostSwitch,
+  InstagramProfile,
+  LivePostEdit,
   LoginResponse,
   MediaTicket,
   MediaUpload,
@@ -24,15 +32,21 @@ import {
   Plan,
   PlanStatus,
   PlanTier,
+  ProfileSuggestRequest,
   PublishRequest,
   PublishResult,
   RegisterRequest,
+  ReplySuggestRequest,
   SaveAccountRequest,
+  SaveProfileResult,
   ScheduleInput,
   SocialPlatform,
+  StatsChannel,
   Story,
   StoryGenerateRequest,
   StoryInput,
+  StoryPublish,
+  StoryPublishRequest,
   StoryRefineRequest,
   StoryRefineResult,
   StoryResult,
@@ -41,6 +55,7 @@ import {
   StudioResult,
   StudioStatus,
   StudioVariationRequest,
+  Suggestions,
   SystemStatus,
   User,
 } from './models';
@@ -64,8 +79,10 @@ export class ApiService {
   }
 
   /** "Connect with Facebook / Instagram" step 1: asks the server for the Facebook address to open (it holds the one-time state). */
-  startFacebookLogin(platform: SocialPlatform = 'Facebook'): Observable<FacebookLoginStart> {
-    return this.http.post<FacebookLoginStart>(`${this.base}/accounts/facebook/connect/start`, {}, { params: { platform } });
+  startFacebookLogin(platform: SocialPlatform = 'Facebook', features: FeatureKey[] = []): Observable<FacebookLoginStart> {
+    const params: Record<string, string> = { platform };
+    if (features.length) params['features'] = features.join(',');
+    return this.http.post<FacebookLoginStart>(`${this.base}/accounts/facebook/connect/start`, {}, { params });
   }
 
   /** The Pages Facebook offered once the person approved (names and IDs only). */
@@ -97,6 +114,27 @@ export class ApiService {
    */
   publishPost(id: string, confirmDemoText = false): Observable<PostPublishResult> {
     return this.http.post<PostPublishResult>(`${this.base}/posts/${id}/publish`, { confirmDemoText });
+  }
+
+  /** How a post that is being sent is getting on; once it is finished, how it went. */
+  publishProgress(id: string): Observable<PostPublishResult> {
+    return this.http.get<PostPublishResult>(`${this.base}/posts/${id}/publish`);
+  }
+
+  // ---------- a post that is live ----------
+  /** Changes the text of a live Facebook post. */
+  editLivePost(id: string, body: LivePostEdit): Observable<Post> {
+    return this.http.put<Post>(`${this.base}/posts/${id}/live`, body);
+  }
+
+  /** Deletes the post from Facebook or Instagram. With `reopen` it becomes a draft again, to change and publish once more. */
+  deleteLivePost(id: string, reopen: boolean): Observable<Post> {
+    return this.http.delete<Post>(`${this.base}/posts/${id}/live`, { params: { reopen } });
+  }
+
+  /** Turns the comments on a live Instagram post on or off. */
+  switchComments(id: string, on: boolean): Observable<Post> {
+    return this.http.put<Post>(`${this.base}/posts/${id}/live/comments`, { on });
   }
 
   history(): Observable<PublishResult[]> {
@@ -162,6 +200,22 @@ export class ApiService {
     return this.http.post<Story>(`${this.base}/stories/${id}/duplicate`, {});
   }
 
+  publishStory(id: string, body: StoryPublishRequest): Observable<StoryPublish> {
+    return this.http.post<StoryPublish>(`${this.base}/stories/${id}/publish`, body);
+  }
+
+  storyProgress(id: string): Observable<StoryPublish> {
+    return this.http.get<StoryPublish>(`${this.base}/stories/${id}/publish`);
+  }
+
+  scheduleStory(id: string, body: StoryPublishRequest): Observable<Story> {
+    return this.http.post<Story>(`${this.base}/stories/${id}/schedule`, body);
+  }
+
+  unscheduleStory(id: string): Observable<Story> {
+    return this.http.post<Story>(`${this.base}/stories/${id}/unschedule`, {});
+  }
+
   storyGenerate(body: StoryGenerateRequest): Observable<StoryResult> {
     return this.http.post<StoryResult>(`${this.base}/studio/story/generate`, body);
   }
@@ -205,12 +259,23 @@ export class ApiService {
     return this.http.put<Post>(`${this.base}/posts/${id}`, body);
   }
 
-  deletePost(id: string): Observable<void> {
-    return this.http.delete<void>(`${this.base}/posts/${id}`);
+  /** Deletes a post here. `keepLive`: the person knows it stays on Facebook or Instagram. */
+  deletePost(id: string, keepLive = false): Observable<void> {
+    return this.http.delete<void>(`${this.base}/posts/${id}`, keepLive ? { params: { keepLive: true } } : {});
   }
 
   duplicatePost(id: string): Observable<Post> {
     return this.http.post<Post>(`${this.base}/posts/${id}/duplicate`, {});
+  }
+
+  /** Makes a version of the post for the other channel, linked to this one. */
+  addPair(id: string): Observable<Post> {
+    return this.http.post<Post>(`${this.base}/posts/${id}/pair`, {});
+  }
+
+  /** Separates the two versions; both are kept. */
+  removePair(id: string): Observable<Post> {
+    return this.http.delete<Post>(`${this.base}/posts/${id}/pair`);
   }
 
   schedulePost(id: string, body: ScheduleInput): Observable<Post> {
@@ -262,8 +327,109 @@ export class ApiService {
     return this.http.get<Analytics>(`${this.base}/analytics`, { params });
   }
 
+  /** "Update now": fetches the newest numbers from Facebook and Instagram in the background. */
+  updateStats(): Observable<StatsChannel[]> {
+    return this.http.post<StatsChannel[]>(`${this.base}/analytics/update`, {});
+  }
+
+  /** The picture of a post that is on Facebook or Instagram. */
+  remotePostPicture(id: string): Observable<Blob> {
+    return this.http.get(`${this.base}/analytics/posts/${id}/picture`, { responseType: 'blob' });
+  }
+
   advisorGenerate(days: 14 | 30): Observable<AdvisorResult> {
     return this.http.post<AdvisorResult>(`${this.base}/advisor/generate`, { days });
+  }
+
+  // ---------- profiles ----------
+  facebookProfile(): Observable<FacebookProfile> {
+    return this.http.get<FacebookProfile>(`${this.base}/profiles/facebook`);
+  }
+
+  saveFacebookProfile(changes: Record<string, string>): Observable<SaveProfileResult> {
+    return this.http.put<SaveProfileResult>(`${this.base}/profiles/facebook`, { changes });
+  }
+
+  saveFacebookSetting(key: string, value: string): Observable<FacebookProfile> {
+    return this.http.put<FacebookProfile>(`${this.base}/profiles/facebook/settings/${encodeURIComponent(key)}`, { value });
+  }
+
+  setFacebookPicture(kind: 'picture' | 'cover', imageName: string): Observable<FacebookProfile> {
+    return this.http.put<FacebookProfile>(`${this.base}/profiles/facebook/${kind}`, { imageName });
+  }
+
+  undoProfileChange(id: string): Observable<FacebookProfile> {
+    return this.http.post<FacebookProfile>(`${this.base}/profiles/facebook/history/${id}/undo`, {});
+  }
+
+  instagramProfile(): Observable<InstagramProfile> {
+    return this.http.get<InstagramProfile>(`${this.base}/profiles/instagram`);
+  }
+
+  planInstagramProfile(body: { name: string | null; bio: string | null; website: string | null }): Observable<InstagramProfile> {
+    return this.http.put<InstagramProfile>(`${this.base}/profiles/instagram/plan`, body);
+  }
+
+  forgetInstagramPlan(): Observable<InstagramProfile> {
+    return this.http.delete<InstagramProfile>(`${this.base}/profiles/instagram/plan`);
+  }
+
+  instagramPosts(): Observable<InstagramPostSwitch[]> {
+    return this.http.get<InstagramPostSwitch[]>(`${this.base}/profiles/instagram/posts`);
+  }
+
+  switchInstagramComments(id: string, on: boolean): Observable<void> {
+    return this.http.put<void>(`${this.base}/profiles/instagram/posts/${encodeURIComponent(id)}/comments`, { on });
+  }
+
+  /** The account's own profile picture or cover, fetched through the server. */
+  profileImage(platform: SocialPlatform, kind: 'picture' | 'cover'): Observable<Blob> {
+    return this.http.get(`${this.base}/profiles/${platform}/image/${kind}`, { responseType: 'blob' });
+  }
+
+  suggestProfile(body: ProfileSuggestRequest): Observable<Suggestions> {
+    return this.http.post<Suggestions>(`${this.base}/profiles/suggest`, body);
+  }
+
+  // ---------- Inbox ----------
+  inboxComments(): Observable<InboxComments> {
+    return this.http.get<InboxComments>(`${this.base}/inbox/comments`);
+  }
+
+  replyToComment(platform: SocialPlatform, id: string, text: string): Observable<void> {
+    return this.http.post<void>(`${this.base}/inbox/comments/${platform}/${encodeURIComponent(id)}/reply`, { text });
+  }
+
+  hideComment(platform: SocialPlatform, id: string, on: boolean): Observable<void> {
+    return this.http.put<void>(`${this.base}/inbox/comments/${platform}/${encodeURIComponent(id)}/hidden`, { on });
+  }
+
+  likeComment(platform: SocialPlatform, id: string, on: boolean): Observable<void> {
+    return this.http.put<void>(`${this.base}/inbox/comments/${platform}/${encodeURIComponent(id)}/like`, { on });
+  }
+
+  deleteComment(platform: SocialPlatform, id: string): Observable<void> {
+    return this.http.delete<void>(`${this.base}/inbox/comments/${platform}/${encodeURIComponent(id)}`);
+  }
+
+  inboxConversations(): Observable<InboxConversations> {
+    return this.http.get<InboxConversations>(`${this.base}/inbox/messages`);
+  }
+
+  inboxThread(platform: SocialPlatform, id: string): Observable<InboxThread> {
+    return this.http.get<InboxThread>(`${this.base}/inbox/messages/${platform}/${encodeURIComponent(id)}`);
+  }
+
+  answerMessage(platform: SocialPlatform, id: string, text: string): Observable<InboxThread> {
+    return this.http.post<InboxThread>(`${this.base}/inbox/messages/${platform}/${encodeURIComponent(id)}`, { text });
+  }
+
+  markDone(platform: SocialPlatform, kind: 'comment' | 'conversation', id: string, done: boolean): Observable<void> {
+    return this.http.put<void>(`${this.base}/inbox/done`, { platform, kind, id, done });
+  }
+
+  suggestReply(body: ReplySuggestRequest): Observable<Suggestions> {
+    return this.http.post<Suggestions>(`${this.base}/inbox/suggest`, body);
   }
 
   // ---------- sign-up and plans ----------

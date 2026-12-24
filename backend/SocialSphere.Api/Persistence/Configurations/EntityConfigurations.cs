@@ -65,6 +65,12 @@ internal sealed class PostConfiguration : IEntityTypeConfiguration<Post>
         b.Property(x => x.VideoPath).HasMaxLength(1000);
         b.Property(x => x.ImageAltText).HasMaxLength(500);
         b.Property(x => x.ScheduledTimeZone).HasMaxLength(64);
+        b.Property(x => x.GalleryJson).HasColumnType("text");
+        b.Property(x => x.FirstComment).HasMaxLength(2_200);
+        b.Property(x => x.Collaborators).HasColumnType("text[]");
+        b.Property(x => x.ExternalId).HasMaxLength(120);
+        b.Property(x => x.Permalink).HasMaxLength(500);
+        b.Property(x => x.RemoteUploadId).HasMaxLength(120);
 
         b.HasOne(x => x.User).WithMany(u => u.Posts).HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         // Deleting a campaign keeps its posts.
@@ -73,6 +79,7 @@ internal sealed class PostConfiguration : IEntityTypeConfiguration<Post>
         b.HasIndex(x => new { x.UserId, x.Status });
         b.HasIndex(x => new { x.UserId, x.ScheduledAtUtc });
         b.HasIndex(x => x.CampaignId);
+        b.HasIndex(x => x.PairId);
     }
 }
 
@@ -90,6 +97,11 @@ internal sealed class StoryConfiguration : IEntityTypeConfiguration<Story>
         b.Property(x => x.Objective).HasMaxLength(1000);
         b.Property(x => x.Source).HasConversion<string>().HasMaxLength(20);
         b.Property(x => x.SlidesJson).HasColumnType("text").IsRequired();
+        b.Property(x => x.Status).HasConversion<string>().HasMaxLength(24);
+        b.Property(x => x.Channels).HasColumnType("text[]");
+        b.Property(x => x.FramesJson).HasColumnType("text");
+        b.Property(x => x.SendsJson).HasColumnType("text");
+        b.Property(x => x.ScheduledTimeZone).HasMaxLength(64);
 
         b.HasOne(x => x.User).WithMany(u => u.Stories).HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(x => new { x.UserId, x.UpdatedAtUtc });
@@ -132,6 +144,10 @@ internal sealed class SocialAccountConfiguration : IEntityTypeConfiguration<Soci
         b.Property(x => x.RemoteName).HasMaxLength(200);
         b.Property(x => x.GrantedPermissions).HasColumnType("text[]");
         b.Property(x => x.VerificationError).HasMaxLength(1000);
+        b.Property(x => x.PlannedName).HasMaxLength(64);
+        b.Property(x => x.PlannedBio).HasMaxLength(150);
+        b.Property(x => x.PlannedWebsite).HasMaxLength(300);
+        b.Property(x => x.StatsError).HasMaxLength(500);
 
         b.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         // One account per platform per user.
@@ -156,5 +172,57 @@ internal sealed class PublishRecordConfiguration : IEntityTypeConfiguration<Publ
         b.HasOne(x => x.Post).WithMany().HasForeignKey(x => x.PostId).OnDelete(DeleteBehavior.SetNull);
 
         b.HasIndex(x => new { x.UserId, x.CreatedAtUtc });
+    }
+}
+
+internal sealed class ProfileChangeConfiguration : IEntityTypeConfiguration<ProfileChange>
+{
+    public void Configure(EntityTypeBuilder<ProfileChange> b)
+    {
+        b.ToTable("profile_changes");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Platform).HasConversion<string>().HasMaxLength(20);
+        b.Property(x => x.AccountId).HasMaxLength(30).IsRequired();
+        b.Property(x => x.Field).HasMaxLength(80).IsRequired();
+        b.Property(x => x.Label).HasMaxLength(80).IsRequired();
+        b.Property(x => x.OldValue).HasColumnType("text");
+        b.Property(x => x.NewValue).HasColumnType("text");
+
+        b.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.UserId, x.CreatedAtUtc });
+    }
+}
+
+internal sealed class InboxMarkConfiguration : IEntityTypeConfiguration<InboxMark>
+{
+    public void Configure(EntityTypeBuilder<InboxMark> b)
+    {
+        b.ToTable("inbox_marks");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Platform).HasConversion<string>().HasMaxLength(20);
+        b.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+        b.Property(x => x.ExternalId).HasMaxLength(200).IsRequired();
+
+        b.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.UserId, x.ExternalId }).IsUnique();
+    }
+}
+
+internal sealed class RemotePostConfiguration : IEntityTypeConfiguration<RemotePost>
+{
+    public void Configure(EntityTypeBuilder<RemotePost> b)
+    {
+        b.ToTable("remote_posts");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Platform).HasConversion<string>().HasMaxLength(20);
+        b.Property(x => x.AccountId).HasMaxLength(30).IsRequired();
+        b.Property(x => x.ExternalId).HasMaxLength(120).IsRequired();
+        b.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+        b.Property(x => x.Text).HasMaxLength(600).IsRequired();
+        b.Property(x => x.Permalink).HasMaxLength(500);
+
+        b.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.UserId, x.Platform, x.ExternalId }).IsUnique();
+        b.HasIndex(x => new { x.UserId, x.PublishedAtUtc });
     }
 }

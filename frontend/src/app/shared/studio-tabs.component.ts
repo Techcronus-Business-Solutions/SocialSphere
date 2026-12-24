@@ -21,6 +21,11 @@ import { RouterLink, RouterLinkActive } from '@angular/router';
     mat-icon { font-size: 18px; width: 18px; height: 18px; }
     .new { font-size: 0.65rem; background: var(--demo-bg); color: var(--demo); border-radius: 99px; padding: 1px 7px; text-transform: uppercase; letter-spacing: .5px; }
     a.active .new { background: #fff; }
+    @media (max-width: 520px) {
+      .tabs { display: flex; }
+      a { flex: 1; justify-content: center; text-align: center; padding: 8px 6px; font-size: 0.86rem; }
+      mat-icon, .new { display: none; }
+    }
   `,
 })
 export class StudioTabsComponent {}

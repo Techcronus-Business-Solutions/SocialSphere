@@ -54,6 +54,8 @@ public sealed class AuthController(
         }
 
         var user = await db.Users.FirstOrDefaultAsync(u => u.NormalizedEmail == normalized, ct);
+        // The demo workspace's password is public, so it is no way in once the demo is turned off.
+        if (user is { IsDemo: true } && !demo.Value.Enabled) user = null;
         var verdict = hasher.VerifyHashedPassword(user ?? new User(), user?.PasswordHash ?? DummyHash, req.Password);
 
         if (user is null || verdict == PasswordVerificationResult.Failed)

@@ -1,6 +1,5 @@
 /* The privacy policy inside the public site: a narrow column of text, with the list of sections beside it on wide screens. */
 :host { display: block; }
-.meta { margin: 0; color: var(--faint); }
 .layout { display: grid; gap: clamp(2rem, 5vw, 6rem); padding-bottom: clamp(3rem, 6vw, 8rem); }
 @media (min-width: 64rem) { .layout { grid-template-columns: 16rem minmax(0, 46rem); justify-content: center; } }
 .toc { display: none; }
@@ -23,3 +22,29 @@
 .doc strong { color: #fff; }
 .doc a { color: #ff9bc0; text-underline-offset: 3px; }
 .doc a:hover { color: #fff; }
+
+/* The at-a-glance table: a real table on wide screens, a stack of small cards on phones. */
+.tw { margin-top: 1.4rem; border: 1px solid var(--line-2); border-radius: 1.1rem; background: rgba(255, 255, 255, 0.04); overflow: hidden; }
+.tw:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.tw table { width: 100%; border-collapse: collapse; font-size: 0.95rem; line-height: 1.45; }
+.tw th, .tw td { padding: 0.95rem 1.1rem; text-align: left; vertical-align: top; color: var(--muted); }
+.tw thead th { color: #fff; font-weight: 650; font-size: 0.88rem; background: rgba(255, 255, 255, 0.06); border-bottom: 1px solid var(--line-2); }
+.tw tbody th { color: #fff; font-weight: 600; width: 28%; }
+.tw tbody tr + tr > * { border-top: 1px solid var(--line); }
+@media (hover: hover) { .tw tbody tr { transition: background 0.2s; } .tw tbody tr:hover { background: rgba(255, 255, 255, 0.05); } }
+
+@media (max-width: 47.99rem) {
+  .tw { border: 0; background: none; border-radius: 0; overflow: visible; }
+  .tw table, .tw tbody, .tw tr, .tw th, .tw td { display: block; width: auto; }
+  .tw thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tw tbody { display: grid; gap: 0.8rem; }
+  .tw tr { border: 1px solid var(--line-2); border-radius: 1rem; background: rgba(255, 255, 255, 0.04); padding: 0.4rem 0; }
+  .tw tbody tr + tr > * { border-top: 0; }
+  .tw tbody th { width: auto; padding: 0.7rem 1rem 0.3rem; }
+  .tw td { padding: 0.35rem 1rem; }
+  .tw td::before { content: attr(data-label); display: block; color: var(--faint); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.01em; }
+}
+
+.who { display: grid; gap: 0.3rem; margin-top: 1rem; padding: 1.1rem 1.3rem; border: 1px solid var(--line-2); border-left: 3px solid #ef0769; border-radius: 0.9rem; background: rgba(255, 255, 255, 0.04); font-style: normal; color: var(--muted); }
+.who strong { color: #fff; font-size: 1.05rem; }
+.who .addr { white-space: pre-line; }

@@ -74,6 +74,7 @@
   mat-icon { font-size: 20px; width: 20px; height: 20px; }
   &.demo { background: var(--demo-bg); color: #44018a; border-bottom: 1px solid #dccbfb; }
   &.bad { background: var(--bad-bg); color: var(--bad); border-bottom: 1px solid #f6c8c3; }
+  &.warn { background: var(--warn-bg); color: #6d4700; border-bottom: 1px solid #f5dfa6; }
 }
 
 .main { flex: 1; }
@@ -86,4 +87,10 @@
   .status-pills .badge { display: none; }
   .plan-chip { padding: 4px 6px; }
   .plan-chip span { display: none; }
+}
+@media (max-width: 480px) {
+  .topbar { padding-inline: 8px; gap: 4px; }
+  .page-title { flex: 0 1 auto; min-width: 0; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status-pills { gap: 4px; }
+  .plan-chip { display: none; }
 }

@@ -1,6 +1,6 @@
 # SocialSphere AI
 
-Create social content, plan posts, manage publishing, review performance and get AI growth suggestions from one workspace. This is a local-demo MVP for Instagram and Facebook.
+Write once for Instagram and Facebook, publish posts, Reels and stories, answer comments and messages, edit your Facebook Page and see your real numbers, from one workspace.
 
 | Layer | Technology |
 |---|---|
@@ -23,13 +23,15 @@ Create social content, plan posts, manage publishing, review performance and get
 | 5 | Analytics (Chart.js) and Growth Advisor, with labeled sample data | ✅ Done |
 | + | **Story maker** (multi-slide stories with stickers and an AI chat) and **video** in posts and story backgrounds | ✅ Done |
 | + | **Live Facebook posting**: test post, Publish now, photo upload, and a background publisher for scheduled posts | ✅ Done (tested against a mock Facebook only, see *Posting live to Facebook*) |
+| + | **Everything Facebook and Instagram let an app do**: several pictures and live video in a post, Reels, both channels at once, first comment, changing and deleting live posts, story publishing, an Inbox for comments and messages, Page and profile editing, and real statistics | ✅ Done (tested against a simulated Meta only, see *More than posting*) |
+| + | **Hosting on IIS** with HTTPS: two published folders and `publish-iis.cmd` to make new ones | ✅ Done (tested behind a stand-in for IIS, see *Hosting on IIS*) |
 | 6 | End-to-end integration, fixes, demo rehearsal | Next |
 
 Also working: Instagram and Facebook account setup with encrypted tokens, realistic previews, simulated or live publishing (a **Publish now** button and a background publisher for scheduled posts), and **sign-up with three plans** (Demo, Enterprise, Organization) whose limits are enforced by the API.
 
 **Scheduled posts are sent automatically.** A background publisher checks every 30 seconds and publishes posts whose time has come, live or simulated by the same rules as **Publish now**. A post that is more than 12 hours late (the API was off) is left alone and the calendar marks it "Time has passed". Set `Publishing__BackgroundEnabled=false` to turn this off.
 
-**Stories are drafts.** The Story maker plans, writes and previews stories inside SocialSphere. It does not publish or schedule them, and the polls, quizzes, question boxes, sliders and links on a slide only exist here (see *Story maker and video* below).
+**Stories can be published and scheduled** to Instagram, Facebook or both. The one thing no app can do is publish stickers people tap (polls, quizzes, question boxes, sliders, links), so those are left out and the screen says so before you publish (see *Story maker and video* below).
 
 ---
 
@@ -62,7 +64,7 @@ npm install
 npm start
 ```
 
-Or double-click **`start-dev.cmd`**. It creates `.env` if missing, starts PostgreSQL if Docker is installed, then opens the API and frontend in two windows.
+Or double-click **`start-dev.cmd`**. It creates `.env` if missing, starts PostgreSQL if Docker is installed, then opens the API and frontend in two windows. Run it again after changing `.env` or the backend: it stops the API that is running and starts the new one (the app itself picks up changes on its own). If you forget, a yellow bar in the app says that the server is still an earlier version. Only development builds show it.
 
 | What | URL |
 |---|---|
@@ -80,7 +82,7 @@ Open http://localhost:4200. You land on the public home page. Everything except 
 |---|---|
 | Email and password | `demo@socialsphere.ai` / `Demo@12345` (change with `Demo__Password` before the first run) |
 
-The sign-in page has no demo button and no pre-filled email, so customers see a plain sign-in form. The demo account still exists for your own testing: sign in with the email and password above, or call `POST /api/auth/demo` while `Demo__Enabled=true`. Set `Demo__Enabled=false` for any deployment customers use.
+The sign-in page has no demo button and no pre-filled email, so customers see a plain sign-in form. The demo account still exists for your own testing: sign in with the email and password above, or call `POST /api/auth/demo` while `Demo__Enabled=true`. A published server has it turned off: the account isn't created there, and its password doesn't work. For any other deployment customers use, set `Demo__Enabled=false`.
 
 - The demo workspace is a neighborhood coffee shop, **Maple & Bean Coffee**, with campaigns, drafts, scheduled posts, simulated "published" posts and 60 days of sample analytics. All of it is flagged `IsSample` in the database and labeled **Sample** in the app.
 - Passwords are stored only as ASP.NET Core Identity hashes (PBKDF2). After 8 failed sign-ins for an email, that email is locked for 5 minutes.
@@ -145,20 +147,29 @@ The numbers live in one place, `backend/SocialSphere.Api/Services/Plans/PlanCata
 | `POST /api/studio/generate` | Writes 1 to 4 ideas for a brief. Each says whether OpenAI or the demo writer wrote it |
 | `POST /api/studio/variations` | Rewrites one idea: `different`, `shorter`, or a tone (`friendly`, `professional`, `playful`, `urgent`) |
 | `GET/POST /api/campaigns`, `GET/PUT/DELETE /api/campaigns/{id}` | Campaigns (topic, audience, platform, tone, goal). Deleting one keeps its posts |
-| `GET/POST /api/posts`, `GET/PUT/DELETE /api/posts/{id}`, `POST /api/posts/{id}/duplicate` | Posts. Filter the list with `status`, `campaignId`, `platform`. Published posts can't be edited or deleted, only duplicated |
-| `POST /api/posts/{id}/schedule`, `POST /api/posts/{id}/unschedule` | Schedule a post for a wall-clock time in an IANA zone, or return it to a draft |
+| `GET/POST /api/posts`, `GET/PUT/DELETE /api/posts/{id}`, `POST /api/posts/{id}/duplicate` | Posts. Filter the list with `status`, `campaignId`, `platform`. `bothChannels: true` makes a version for each channel. Published posts can't be edited here (see `/live`). Deleting one that is still on Facebook or Instagram needs `?keepLive=true`, because it stays there |
+| `POST/DELETE /api/posts/{id}/pair` | Make the version for the other channel, or separate the two |
+| `PUT/DELETE /api/posts/{id}/live`, `PUT /api/posts/{id}/live/comments` | A post that is live: change its text (Facebook), delete it (`?reopen=true` makes it a draft again), or switch comments on or off (Instagram) |
+| `POST /api/posts/{id}/schedule`, `POST /api/posts/{id}/unschedule` | Schedule a post for a wall-clock time in an IANA zone, or return it to a draft. `"confirmDemoText": true` lets text from the sample writer go live at that time; left out, what was said before still counts |
 | `GET /api/posts/calendar?from=&to=&timeZone=` | Scheduled and published posts in a date range (up to 100 days), plus up to 50 undated drafts |
 | `POST /api/media`, `GET/DELETE /api/media/{name}` | Upload a picture (multipart field `file`), fetch it (signed-in owner only), delete a picture or video if no post or story uses it |
 | `POST /api/media/video` | Upload an MP4 or MOV (multipart field `file`). Returns its size, length, shape and codec when they can be read, plus advice (never a refusal) |
 | `POST /api/media/{name}/ticket` | A playback link for one of your videos, good for 15 minutes |
 | `GET\|HEAD /api/media/public/{ticket}/picture.jpg` | The signed, short-lived public link Instagram downloads a post's picture from (live Instagram posts only). No sign-in: the link is the credential, it names one picture and expires in 10 minutes. Anything that isn't one of your pictures gets 404 |
 | `GET /api/media/play/{ticket}` | Streams the video to a `<video>` tag with range requests. The link itself is the credential, so it expires and works for that one file only |
-| `GET/POST /api/stories`, `GET/PUT/DELETE /api/stories/{id}`, `POST /api/stories/{id}/duplicate` | Your saved stories (drafts) |
+| `GET/POST /api/stories`, `GET/PUT/DELETE /api/stories/{id}`, `POST /api/stories/{id}/duplicate` | Your saved stories |
+| `POST/GET /api/stories/{id}/publish`, `POST /api/stories/{id}/schedule`, `POST /api/stories/{id}/unschedule` | Send a story (each slide as a picture or video), ask how far it has got, schedule it or take it off the schedule |
 | `POST /api/studio/story/generate` | The AI writes a multi-slide story from a brief. Says whether OpenAI or the built-in writer wrote it |
 | `POST /api/studio/story/refine` | The AI chat: change the whole story or one slide from a plain-language instruction |
-| `GET /api/analytics?days=7\|14\|30&platform=` | Totals, change on the previous period, daily points, weekday averages, top posts (the platform is optional) |
+| `GET /api/analytics?days=7\|14\|30&platform=` | Totals, change on the previous period, daily points, weekday averages, best times, top posts and where the numbers come from (the platform is optional) |
+| `POST /api/analytics/update`, `GET /api/analytics/posts/{id}/picture` | Fetch the newest numbers from Facebook and Instagram now, and a post's picture |
+| `GET/PUT /api/profiles/facebook`, `PUT .../facebook/picture`, `PUT .../facebook/cover`, `PUT .../facebook/settings/{key}`, `POST .../facebook/history/{id}/undo` | The connected Page's details, pictures and settings, and undoing a change |
+| `GET /api/profiles/instagram`, `PUT/DELETE .../instagram/plan`, `GET .../instagram/posts`, `PUT .../instagram/posts/{id}/comments` | The Instagram profile, the bio being prepared (and whether it is live), and comments on or off per post |
+| `POST /api/profiles/suggest`, `POST /api/inbox/suggest` | Three ideas for a bio or description, and three possible answers to one comment or message |
+| `GET /api/inbox/comments`, `POST .../{platform}/{id}/reply`, `PUT .../hidden`, `PUT .../like`, `DELETE .../{platform}/{id}` | Comments from both channels, read live and never stored |
+| `GET /api/inbox/messages`, `GET/POST /api/inbox/messages/{platform}/{id}`, `PUT /api/inbox/done` | Messenger and Instagram messages, read live and never stored, and the "done" marks |
 | `POST /api/advisor/generate` | Growth advice for `{ "days": 14 }` or `30`, with the figures behind it, caveats and a label saying who wrote it |
-| `POST /api/posts/{id}/publish` | **Publish now** for one of your saved posts. Optional body `{"confirmDemoText": true}` confirms demo-writer text for this one publish. The server decides live or simulated, uploads the picture to Facebook, and marks the post Published or Published (simulated). A failure leaves the post as it was |
+| `POST /api/posts/{id}/publish` | **Publish now** for one of your saved posts. Optional body `{"confirmDemoText": true}` confirms sample-writer text for this one publish. The server decides live or simulated, sends the pictures or video, and marks the post Published or Published (simulated). A video is sent in the background: the answer is `202` and `GET /api/posts/{id}/publish` says how far it has got. A failure leaves the post as it was |
 | `POST /api/accounts/Facebook/test-post` | Sends one clearly labeled test post (live only if the account is live), at most once every 15 seconds |
 | `POST /api/publish`, `GET /api/publish/history` | Publish raw text (simulated unless live publishing is on) and the publish log |
 | `GET /api/health` | API and database status (public) |
@@ -168,6 +179,12 @@ The numbers live in one place, `backend/SocialSphere.Api/Services/Plans/PlanCata
 **Studio** (`/studio`): describe a post (topic, audience, platform, tone, optional goal, call to action and link) and get 1 to 4 ideas, each with a hook, caption, call to action and hashtags. For each idea you can **Save draft**, **Edit in composer**, **Copy**, or ask for **More like this** (a different angle, a shorter version, or another tone). The same brief again asks for a fresh set. A brief can be saved as a **campaign**, and a campaign fills the form for next time.
 
 **Composer** (`/composer/new`, `/composer/:id`): edit the hook, caption, call to action and hashtags with a live Instagram or Facebook preview, character and hashtag limits, and AI rewrites ("Use this" applies one; nothing changes until you choose it). Drafts save to PostgreSQL. Leaving with unsaved changes asks first. Published posts open read-only with **Duplicate as new draft**. Dashboard drafts and upcoming posts open here.
+
+**One post for both channels.** Choose **Both** when you start a post. After saving there is a version for each, side by side: they stay the same until you give one its own words, and they can be scheduled and published together.
+
+**What a post can hold.** Up to ten pictures, or a video; Instagram also takes a mix of both (drag them into order, describe each one), a first comment that is added as soon as the post is live, and for Instagram up to three collaborators, comments off, and Reels that stay out of the main feed. A picture in a shape or format Instagram doesn't take gets a **Fix for Instagram** button that fits it in the browser. The picture editor lets you choose: cropped, or whole on a soft background.
+
+**After a post is live** its page in the composer shows a card with the link and what can still be done. Facebook lets an app change the text and delete the post. Instagram lets an app delete it and switch comments on or off, but never change a caption or picture, so there the card offers **Change it and post again** (delete, back to a draft, publish). Every step says what is lost before it happens.
 
 **How the text is assembled.** A post stores its hook, caption, call to action and hashtags separately. The text that is previewed and, later, published is `hook`, `caption`, `call to action`, `hashtags`, each separated by a blank line (blank parts are skipped). The backend and the Angular app use the same rule, so what you preview is what is stored.
 
@@ -192,10 +209,13 @@ The built-in writer is deterministic (five angles times four tones, plus the sho
 - **AI chat** (second tab on the right): "make slide 2 shorter", "no emojis", "add a poll to slide 3", "remove slide 4", scoped to **Slide N** or the **Whole story**. Each answer says who wrote it. **Undo** takes back the last change, including one the AI made. Slides the AI changed get a green dot in the strip.
 - **My stories**: save, reopen, duplicate and delete. Leaving with unsaved changes asks first. Saving is blocked, with the reason shown, while a link sticker has no valid web address.
 
+**Publishing a story.** **Publish** in the Story maker shows exactly what goes up, slide by slide, and where: Instagram, Facebook or both, now or at a time you choose. Each picture slide is drawn in the browser at 1080 x 1920 and sent as a JPEG; a slide with a video sends the video itself. If one slide fails, the ones that went up are remembered, and **Send the rest** sends only those that didn't. A slide that may have gone up when the connection was lost is never sent twice by itself.
+
 **Honest limits.**
 
-- **Stories are drafts.** Nothing publishes or schedules a story, and there is no tap-through viewer or flat picture export. Use it to plan, write and review, then build the final story in Instagram.
-- **Stickers only work inside SocialSphere.** Instagram's publishing API cannot create link, poll, quiz, question or slider stickers, so they are shown for planning and preview, labeled as such in the editor. Story pictures for Instagram must be JPEG up to 8 MB in 9:16, and story videos MP4 or MOV, 3 to 60 seconds, up to 100 MB. Stories disappear after 24 hours.
+- **Stickers people tap can't be published by any app.** Meta's interface has no way to create link, poll, quiz, question or slider stickers. They stay in SocialSphere for planning, the publish screen names the slides that have them, and you add them in the Instagram app.
+- **Text over a video isn't sent.** A video slide goes out as the video file, so words placed on it are left out, and the publish screen says so.
+- Story videos are 3 to 60 seconds. Stories disappear after 24 hours.
 - **The AI writes words and picks a colour theme.** The server chooses positions and layout. It never invents prices, dates or web addresses: a link sticker always carries the link from your brief, never one the AI wrote.
 - Every story says who wrote it: **Written with OpenAI (model)**, or **Demo content from the built-in writer** with a note saying why (no key, key rejected, timeout, an answer that could not be used...). The built-in writer is deterministic, needs no network and understands a short list of instructions ("shorter", "no emojis", "remove slide 3", "add a poll"...). An instruction it cannot read gets examples, not silence.
 - **What is sent to OpenAI:** your brief, your chat instruction, and for the chat the story's text, sticker questions and answers and each slide's theme. Pictures, videos, file names, posts, analytics and account details are not sent. OpenAI's answer is rebuilt by the server before you see it (lengths, colours, theme names, slide counts, element limits), so a bad answer can't put anything unexpected into a story. The AI shares the per-plan AI request budget (per 10 minutes) with the rest of the studio.
@@ -209,12 +229,13 @@ The built-in writer is deterministic (five angles times four tones, plus the sho
 - A video can also be a **story slide background**. It plays muted and looping in the editor; the slide strip and My stories show the cover frame.
 - **Playback links.** A `<video>` tag can't send your login, so the app asks for a signed link (`/api/media/play/{ticket}`) that works for 15 minutes for that one file and is refreshed when needed. It supports range requests so seeking works. Videos are streamed from disk, never loaded into memory, and uploads are streamed to a temporary file and checked before they are kept.
 - **Limits**: size per plan (25 / 50 / 100 MB, and never more than `Media__MaxVideoBytes`) and how many videos you can keep (3 / 20 / 100). A video that no post or story uses and is older than 24 hours is removed on your next upload.
-- **Not included**: in-browser trimming, an AI video script, publishing a real video to Instagram or Facebook. A post with a video **publishes as a simulated post using its cover picture**, labeled as such like every simulated publish. On a live account a post with a video is **refused** for live publishing (nothing is posted, and the screen says so) rather than posting only the cover.
+- **Live video.** On Instagram a video goes out as a **Reel** (3 seconds to 15 minutes), with the cover you picked. On Facebook an upright video of 3 to 90 seconds goes out as a **Reel** and anything else as a normal video. Sending takes from seconds to a few minutes; it carries on when you leave the page, and a publish that was interrupted by a restart is picked up again instead of being sent twice.
+- **Not included**: in-browser trimming and an AI video script.
 - Browsers can only preview H.264 reliably. A video in another codec still uploads, with a warning, and may not play in the preview.
 
 ## Pictures, scheduling and the calendar
 
-**Pictures.** In the composer, drop or choose a JPEG, PNG or WebP (up to 8 MB). The preview shows the picture, with warnings when Instagram would crop it (taller than 4:5, wider than 1.91:1) or when it is narrower than 320 pixels. For a **live** Instagram post the picture must also be a JPEG between 4:5 and 1.91:1 (see *Posting live to Instagram*). A description (alt text) is optional. A picture you upload and then replace, remove or discard is deleted again. An Instagram post needs a picture before it can be scheduled, and a scheduled Instagram post keeps its picture until you unschedule it.
+**Pictures.** In the composer, drop or choose a JPEG, PNG or WebP (up to 8 MB). The preview shows the picture, with warnings when Instagram would crop it (taller than 4:5, wider than 1.91:1) or when it is narrower than 320 pixels. For a **live** Instagram post the picture must also be a JPEG between 4:5 and 1.91:1; **Fix for Instagram** in the composer makes one from any picture. A description (alt text) is optional. A picture you upload and then replace, remove or discard is deleted again. An Instagram post needs a picture before it can be scheduled, and a scheduled Instagram post keeps its picture until you unschedule it.
 
 How uploads are handled:
 
@@ -231,7 +252,7 @@ How uploads are handled:
 - a time in the past, less than a minute ahead, or more than a year away,
 - an unknown time zone, a post that is already published, and an Instagram post without a picture.
 
-You can reschedule at any time, or **Unschedule** to return the post to a draft.
+You can reschedule at any time, or **Unschedule** to return the post to a draft. On the month and week views you can also **drag** a scheduled post to another day (it keeps its time), or drop a draft onto a day.
 
 **Content Calendar** (`/calendar`): month, week and list views, with platform and status filters and a side panel for the selected post (picture, text, time with its zone, Open in composer, Reschedule, Unschedule, Duplicate). Drafts are listed beside the calendar; pick one and schedule it from there. Every day is drawn in the workspace zone, and the page says so at the top ("Times are shown in Asia/Kolkata (GMT+5:30)"). A post that was scheduled in a different zone is shown on the right day and its own zone is spelled out. Sample posts are labeled. `/calendar?date=2026-12-10&post=<id>` opens a given day with a post selected.
 
@@ -246,6 +267,12 @@ You can reschedule at any time, or **Unschedule** to return the post to a draft.
 - The page says when numbers are older than yesterday and how old they are. Sample numbers stop on the day they were created, so after a few days use **Reset demo data** on the dashboard to refresh them.
 - The weekday chart is a pattern, not proof. What you posted on a day and when your audience is online both shape it, and the page says so. With 7 days each weekday is a single day.
 - Every platform keeps the same color in every chart (Instagram blue, Facebook orange), and a legend, tooltips and the table view carry the same information, so nothing relies on color alone.
+
+**Real numbers.** Once **Statistics** is turned on for a connected account, the page shows that account's own numbers and the sample ones disappear; the two are never mixed. Reach, views, engagement and followers come per day, and every post on the account from the last 60 days shows up with its numbers, wherever it was made. **When your posts do best** compares the times of day of your own posts once eight of them have numbers.
+
+- The first fetch reads the last 60 days, later ones only what is new or can still change. It happens when you connect or turn statistics on, every 12 hours (`Meta__StatsHours`), and when you press **Update now**.
+- Facebook and Instagram count a day from midnight to midnight Pacific time and can take two days to finish, so the newest days may still move. Facebook gives daily numbers only for Pages with at least 100 likes.
+- Disconnecting the account, or connecting another one in its place, deletes its numbers. Numbers older than about 13 months are deleted too.
 
 **Sample data.** The demo workspace comes with 60 days of seeded analytics for Instagram and Facebook, marked as sample in the database and with a "Sample analytics" banner and badges on the page. They are not from a real account. The numbers are not random: reach follows posting days and weekday habits, and the seed was reshaped in Step 5, so click **Reset demo data** once to get the current version.
 
@@ -267,15 +294,15 @@ How it works:
 
 ## Configuration
 
-All secrets live in `.env` (from `.env.example`) or in .NET user-secrets, **never** in Angular code or committed files. In Development the API reads `.env` from the repository root. Real environment variables take precedence.
+All secrets live in `.env` (from `.env.example`) or in .NET user-secrets, **never** in Angular code or committed files. In Development the API reads `.env` from the repository root. A published server reads the `.env` in its own folder and nowhere else. Real environment variables take precedence.
 
 | Variable | Required | Purpose |
 |---|---|---|
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` | for Docker | Used by `docker-compose.yml` |
 | `ConnectionStrings__Default` | yes | Npgsql connection string, matching the values above |
-| `Jwt__SigningKey` | yes | Random string of 32+ characters. In Development a temporary key is generated if it is missing, which ends every login whenever the API restarts |
+| `Jwt__SigningKey` | yes | Random string of 32+ characters. In Development a temporary key is generated if it is missing, which ends every login whenever the API restarts. A published server without one (or with the example value) makes its own and keeps it in `App_Data/keys` |
 | `Jwt__ExpiryMinutes` | no | Login lifetime, default 480 |
-| `Demo__Enabled` | no | `true` (default) allows the one-click demo sign-in and "Reset demo data". Turn off for any shared deployment |
+| `Demo__Enabled` | no | `true` creates the demo workspace in an empty database and allows signing in to it. Default: on in Development, off in a published server, because the password is public |
 | `Demo__Email`, `Demo__Password`, `Demo__DisplayName`, `Demo__BusinessName`, `Demo__TimeZone` | no | The seeded demo user. Read when the demo user is first created |
 | `OpenAI__ApiKey`, `OpenAI__Model` | no | Without a key, the studio uses the labeled demo writer. Model defaults to `gpt-4o-mini` |
 | `OpenAI__BaseUrl`, `OpenAI__TimeoutSeconds` | no | An OpenAI-compatible endpoint (default `https://api.openai.com/v1`) and request timeout (default 30) |
@@ -290,6 +317,9 @@ All secrets live in `.env` (from `.env.example`) or in .NET user-secrets, **neve
 | `Meta__AppUrl`, `Meta__OAuthRedirectUri` | no | For **Connect with Facebook**. `Meta__AppUrl` is the address you open SocialSphere at (default `http://localhost:4200`); Facebook sends people back to `Meta__AppUrl` + `/api/accounts/facebook/connect/callback`, and then they land on the Social accounts page. `Meta__OAuthRedirectUri` replaces that callback address (for HTTPS, say). Whatever it is must be listed in your Meta app's Valid OAuth Redirect URIs exactly |
 | `Meta__LoginConfigId`, `Meta__LoginSeconds` | no | `Meta__LoginConfigId` is only for Meta apps that use Facebook Login for Business (a configuration ID that replaces the permission list; put the Facebook **and** Instagram permissions in it). `Meta__LoginSeconds` is how long a Facebook login may take (default 600) |
 | `Meta__PublicBaseUrl`, `Media__PublicLinkSeconds` | for live Instagram | `Meta__PublicBaseUrl` is the public **https** address that reaches this API (a tunnel such as `https://example.trycloudflare.com`, no path). Instagram downloads each picture from it, so without it live Instagram posts are refused. `Media__PublicLinkSeconds` is how long one picture link works (default 600, between 30 and 3600). See *Posting live to Instagram* |
+| `Meta__Features` | no | Which extras people can turn on: `comments,messages,profile,cover,insights,delete` (the default is all of them). Leave out the ones your Meta app isn't approved for yet. See *More than posting* |
+| `Meta__StatsHours` | no | How old an account's statistics may get before the server fetches them again (default 12 hours, `0` only when somebody presses **Update now**) |
+| `Meta__VideoWaitSeconds` | no | How long to wait for Instagram to prepare a video before giving up (default 600) |
 | `Meta__TokenCheckHours`, `Meta__RenewBeforeDays` | no | How often the server re-checks every saved Facebook and Instagram token in the background and renews the ones running out (default 6 hours, `0` turns the background check off; the check when someone signs in stays on), and how many days before a token ends it is renewed (default 14). See *Keeping the Facebook token live* |
 | `Publishing__BackgroundEnabled` | no | `true` (default) sends scheduled posts when their time comes. `false` keeps them scheduled |
 | `Publishing__PollSeconds`, `Publishing__MaxAttempts`, `Publishing__RetryBaseSeconds`, `Publishing__LateGraceMinutes` | no | How often the publisher looks (30), how many tries a failing post gets before it goes back to drafts (3), the wait before the second try, doubling after that (120 s), and how late a post may be and still be sent (720 minutes) |
@@ -314,15 +344,18 @@ Schema (EF Core, `backend/SocialSphere.Api/Persistence`):
 |---|---|---|
 | `users` | Demo and other users | Unique normalized email, hashed password (ASP.NET Core Identity hasher), IANA time zone, plan (`Demo` / `Enterprise` / `Organization`) and when it last changed |
 | `campaigns` | Campaign topic, audience, platform, tone, objective | Owned by a user |
-| `posts` | Caption, hashtags (`text[]`), hook, CTA, image, video (`VideoPath`), status, schedule | `Draft` / `Scheduled` / `PublishedSimulated` / `Published`. A check constraint makes scheduled posts carry a time and time zone. `ScheduledAtUtc` + `ScheduledTimeZone` avoid silent time conversion |
+| `posts` | Caption, hashtags (`text[]`), hook, CTA, image, video (`VideoPath`), further pictures (`GalleryJson`), first comment, status, schedule, and its ID and link once it is live | `Draft` / `Scheduled` / `Publishing` / `PublishedSimulated` / `Published`. `PairId` ties the two channels' versions together. A check constraint makes scheduled posts carry a time and time zone. `ScheduledAtUtc` + `ScheduledTimeZone` avoid silent time conversion |
 | `analytics_records` | Daily reach, impressions, engagement, clicks and more, per platform and optionally per post | `IsSample` marks seeded data. Non-negative check |
-| `stories` | Saved stories: title, brief, source label and the slides as one JSON document (`SlidesJson`) | The API rebuilds and validates the JSON on every save. Owned by a user |
+| `stories` | Saved stories: title, brief, source label, the slides as one JSON document (`SlidesJson`), and what was sent where | The API rebuilds and validates the JSON on every save. Owned by a user |
 | `social_accounts` | Connected Instagram/Facebook accounts | Tokens stored encrypted (the Page token, and the long-lived user token it was made from when you used Connect with Facebook / Instagram, plus the date Meta says the token ends). One per platform per user |
-| `publish_records` | Every simulated or live publish attempt | |
+| `publish_records` | Every simulated or live publish attempt | `Unsure` marks one that may be live although the connection was lost |
+| `profile_changes` | Every change made to a Facebook Page from here, with the value from before | Behind the **Undo** on the Profiles page |
+| `inbox_marks` | The comments and conversations marked as done | Only Meta's IDs. The comments and messages themselves are never stored |
+| `remote_posts` | The posts on the connected accounts with their latest numbers | Deleted when the account is disconnected |
 
 Every user-owned table has a `UserId` foreign key (cascade delete) and indexes on the columns used for listing and calendar queries.
 
-**Schema creation.** On startup the API applies EF Core migrations if the project has any. Otherwise it creates the schema from the model, then runs a small, repeatable upgrade script that adds what was introduced later (today: the plan columns on `users`, `posts.VideoPath` and the `stories` table) to a database you already have. No data is lost, and running it again does nothing. To switch to migrations:
+**Schema creation.** On startup the API applies EF Core migrations if the project has any. Otherwise it creates the schema from the model, then runs a small, repeatable upgrade script that adds what was introduced later (the plan columns on `users`, `posts.VideoPath`, the `stories` table, and everything in *More than posting*) to a database you already have. No data is lost, and running it again does nothing. To switch to migrations:
 
 ```bat
 dotnet tool install --global dotnet-ef --version 8.*
@@ -371,11 +404,13 @@ SocialSphere/
 │  └─ app/
 │     ├─ core/            Typed API services, models, state (studio brief, advisor advice)
 │     ├─ layout/          App shell: sidenav, top bar, status banners
-│     ├─ features/        auth (login, register), dashboard, studio, story (Story maker), composer, calendar, analytics, advisor, settings (accounts, plan & usage), publish-log
+│     ├─ features/        auth (login, register), dashboard, studio, story (Story maker), composer, calendar, inbox, profiles, analytics, advisor, settings (accounts, plan & usage), publish-log, site, legal
 │     └─ shared/          Platform previews, idea card, story slide renderer, Chart.js wrapper, shared pages
 ├─ docker-compose.yml     Local PostgreSQL
 ├─ .env.example           Settings template (copy to .env)
-└─ start-dev.cmd          Starts everything on Windows
+├─ start-dev.cmd          Starts everything on Windows
+├─ publish-iis.cmd        Builds the two folders for IIS
+└─ publish/               Those folders: frontend and backend (git-ignored)
 ```
 
 ## Posting live to Facebook
@@ -384,7 +419,7 @@ Live posting is off until you switch it on, and every **Publish now** shows whet
 
 **Set up once**
 
-1. **In Meta.** Use an app where you are an admin or developer, and a Facebook Page you manage (start with a throwaway test Page). While the app is in Development mode its permissions work for people who have a role on the app, which is all you need for your own Page. Posting for other people's Pages needs Meta's App Review.
+1. **In Meta.** Use an app where you are an admin or developer, and a Facebook Page you manage (start with a throwaway test Page). While the app is in Development mode its permissions work for people who have a role on the app, which is enough to test with your own Page. **What an app creates in that mode (posts, replies to comments) can also be seen only by people with a role on the app.** Everyone else sees it once the app is published (Live), including everything made before, so delete test posts first. Posting for other people's Pages needs Meta's App Review.
 2. **Tell Meta where Facebook may send people back.** In your app's dashboard, add **Facebook Login** (newer apps may show it as a use case such as "Manage everything on your Page"), open its settings, and add this address under **Valid OAuth Redirect URIs**, exactly as written: `http://localhost:4200/api/accounts/facebook/connect/callback`. Keep **Client OAuth Login** and **Web OAuth Login** on. Meta compares the address character for character (scheme, host, port, path), and the dashboard's menu names change now and then, so look for "Valid OAuth Redirect URIs".
    - *If Meta refuses an `http://` address.* Meta's documentation says apps must use HTTPS for these redirects and I couldn't confirm an exception for `localhost`, so this is untested. Fall back to HTTPS: run `dotnet dev-certs https --trust` once, start the API with `dotnet run --launch-profile https`, add `https://localhost:7081/api/accounts/facebook/connect/callback` in Meta instead, and set `Meta__OAuthRedirectUri` to that same address in `.env`.
    - *If your app is a "Business" type app that uses Facebook Login for Business,* it asks for a configuration instead of a list of permissions. Create a configuration in the dashboard with `pages_show_list`, `pages_manage_posts` and `pages_read_engagement`, and put its ID in `Meta__LoginConfigId`.
@@ -414,14 +449,17 @@ One limit no server can remove: Meta ends its access to a person's data about 90
 | Publish now | The **Publish** card in the composer, and the **Publish** section when you open a post on the calendar | Confirms, then posts the saved post. It must be saved (no unsaved edits) |
 | Scheduled | Schedule a post as before | The background publisher sends it when its time comes |
 
-**What goes out.** The text is the hook, caption, call to action and hashtags, exactly as the preview shows. The first web address in the text is also sent as the link, so Facebook builds a preview card. A **picture is uploaded to Facebook as a file**, so it doesn't need a public address. The result links to the post, and the **Publish log** keeps the link.
+**What goes out.** The text is the hook, caption, call to action and hashtags, exactly as the preview shows. The first web address in the text is also sent as the link, so Facebook builds a preview card. **Pictures (up to ten) and videos are uploaded to Facebook as files**, so they don't need a public address. An upright video of 3 to 90 seconds becomes a Reel, anything else a normal video. The result links to the post, and the **Publish log** keeps the link.
+
+**After it is live** you can change the text or delete the post from its page in the composer. That needs no extra permission: Facebook lets an app change and delete the posts it made.
 
 **What stays simulated, on purpose**
 
 - The sample posts, the Demo plan, an account that isn't verified or lacks permissions, and anything while `Meta__LivePublishingEnabled` is false. The confirmation and the result say which reason applies.
-- **Text from the built-in demo writer** (what the AI Content Studio produces without an OpenAI key, labeled demo content) is simulated **unless you confirm it**. On a live account, **Publish now** shows a box, "I've read this text and want it posted live". Tick it and that one publish goes to your real Page. The tick applies to that click only. **Scheduled posts with demo-writer text stay simulated**, so for those, write the text yourself in the composer or use an OpenAI key. The sample posts can never be confirmed.
-- **Videos.** Live video posting isn't built. A post with a video is refused for live publishing and nothing is posted.
-- **Instagram without a public address.** Instagram's API can't take a file upload or a text-only post. A live Instagram post needs a picture Instagram can download, which takes a public https address (`Meta__PublicBaseUrl`). Without it, or for a post with no picture, the post is refused with the reason and nothing is sent. See *Posting live to Instagram*.
+- **Text from the built-in sample writer** (what the AI Content Studio produces without an OpenAI key, labeled sample content) is simulated **unless you confirm it**. On a live account, both **Publish now** and the schedule form show a box, "I've read this text and want it posted live". For a scheduled post the tick is remembered with the post, because nobody is there to ask when its time comes. The form, the scheduled post and the calendar all say whether it goes live or is only practice, and a post that is scheduled as practice has a button **I've read it, post it live**. Stories work the same way.
+- **Rewriting it makes it yours.** As soon as you change the words, the label goes and no tick is needed. Another idea picked from the sample writer is still sample content; text written by OpenAI never needs a tick.
+- **The sample posts and stories** of a new workspace can't be confirmed. Change a sample post's text, or duplicate the post or story, and it is your own.
+- **Instagram without a public address.** Instagram's API can't take a file upload or a text-only post. A live Instagram post needs a picture or video, and Instagram downloads pictures itself, which takes a public https address (`Meta__PublicBaseUrl`). Without it, or for a post with no picture or video, the post is refused with the reason and nothing is sent. See *Posting live to Instagram*.
 
 **When something goes wrong.** Meta's own error message is shown and the post stays as it was, so you can fix the cause and try again. A scheduled post that fails is tried 3 times (after about 2 minutes, then 4), then taken off the schedule and returned to drafts. Every attempt is in the Publish log. A post is never sent twice at once. If a post is out on Facebook but its status couldn't be saved, the API logs an error saying so (check Facebook before posting it again).
 
@@ -449,7 +487,7 @@ Instagram uses **the same Meta app, the same Facebook login and the same automat
 
 **How it works.** The server lists the Pages you shared together with the Instagram account linked to each, and keeps the one you pick. The Page's token is what Instagram's API accepts, so that is what is stored (encrypted), with the long-lived user token it came from. **Keeping it live** works exactly as described for Facebook (when you sign in, every few hours in the background, and **Verify connection**): if the Page token stops working, the server asks Meta for a new one using the kept user token and finds the same Instagram account again. If that Instagram account is no longer linked to any of your Pages, the card says so and you click **Reconnect with Instagram**. The 90-day limit on Meta's access to a person's data applies here too, and the card shows the date.
 
-**What goes out.** One picture and the caption (hook, caption, call to action and hashtags, as the preview shows), published in two steps: the server asks Instagram to prepare the post from the picture's address, then publishes it. The result links to the post, and the **Publish log** keeps the link.
+**What goes out.** A picture, a Reel, or a post with up to ten pictures and videos, with the caption (hook, caption, call to action and hashtags, as the preview shows), published in two steps: the server asks Instagram to prepare it, then publishes it. The result links to the post, and the **Publish log** keeps the link.
 
 **The picture link.** For each live post the server makes a link like `https://your-tunnel/api/media/public/<ticket>/picture.jpg`. The ticket is signed by the server (with its own key, separate from the video play links), names **one picture of yours**, and stops working after 10 minutes (`Media__PublicLinkSeconds`). Nobody has to sign in to use it, so anyone who gets the link in those minutes can see that one picture, which is no more than Instagram is about to publish anyway. It can't open any other file, a video, or anything in your account, and a link for a video can't be used as a picture link. While a tunnel runs, **your whole API is reachable from the internet**. Everything else still needs a sign-in, but turn the tunnel off when you aren't posting, and set `Registration__Enabled=false` if you don't want strangers creating accounts through it.
 
@@ -457,22 +495,52 @@ Instagram uses **the same Meta app, the same Facebook login and the same automat
 
 | Rule | Why |
 |---|---|
-| The post needs a **picture** | Instagram can't publish a text-only post. Videos aren't built either |
-| The picture must be a **JPEG** | Instagram only accepts JPEG for feed pictures. PNG and WebP are refused with that reason (convert them first) |
-| Shape between **4:5 and 1.91:1** (square is fine) | Anything taller or wider is refused, and the message gives the picture's size so you can crop it |
+| The post needs a **picture or a video** | Instagram can't publish a text-only post |
+| Pictures must be **JPEG** | Instagram only accepts JPEG for feed pictures. **Fix for Instagram** in the composer makes one from a PNG or WebP |
+| Shape between **4:5 and 1.91:1** (square is fine) | Anything taller or wider is refused. The same button crops it, or puts it whole on a soft background |
+| Videos **3 seconds to 15 minutes**, H.264 or HEVC, up to 100 MB here | Instagram's rules for Reels. The composer says what is wrong before you publish |
 | At most **8 MB** | Instagram's limit |
 | `Meta__PublicBaseUrl` set to an **https** address | Instagram has to be able to download the picture |
 
 There is **no Instagram test post**: Instagram can't take a message without a picture, so check it by publishing a real post. Start with a throwaway account. If Instagram can't download the picture, the message says to check that the tunnel is running and that `Meta__PublicBaseUrl` is its current address, followed by Meta's own text.
 
+## More than posting: comments, messages, Page details, statistics
+
+Connecting an account asks only for what posting needs. Everything else is off until you press **Turn on** for it (on **Social accounts**, or right where it is missing), and Facebook then asks you to approve just that permission. The connection you have keeps working if you say no.
+
+| Turn on | What it does | Permissions your Meta app needs |
+|---|---|---|
+| Comments (Facebook) | Read, answer, like, hide and delete comments, add a first comment | `pages_read_user_content`, `pages_manage_engagement` |
+| Messages (Facebook) | Read and answer Messenger messages | `pages_messaging`, `pages_manage_metadata` |
+| Page details and settings | Description, contact details, opening hours, profile picture, who can post, message and more | `pages_manage_metadata` |
+| Cover photo | Change the Page's cover photo | `pages_manage_metadata`, `business_management` |
+| Statistics (Facebook) | Real reach, views, engagement, followers | `read_insights` |
+| Comments (Instagram) | Read, answer, hide and delete comments, first comment, comments on or off | `instagram_manage_comments` |
+| Messages (Instagram) | Read and answer direct messages | `instagram_manage_messages`, `pages_manage_metadata` |
+| Statistics (Instagram) | Real reach, views, engagement, followers | `instagram_manage_insights` |
+| Delete posts (Instagram) | Delete a post, or delete it and post it again | `instagram_manage_contents` |
+
+**Set up once.** In your Meta app, open the use case for your Page or Instagram and add the permissions above under its permissions list (the button is usually called **Add**). For people with a role on the app they then work straight away. If you turn something on and Facebook answers with an "Invalid Scopes" page, that permission isn't added to the app yet: add it and try again, nothing else is affected. If the app uses **Facebook Login for Business**, add the permissions to the configuration in `Meta__LoginConfigId` instead.
+
+**Before other businesses can use it,** Meta has to approve each permission for your app (**App Review**), and the business behind the app has to be verified. Until a permission is approved, take its feature out of `Meta__Features` so customers don't see a button that can't work for them.
+
+**What Meta doesn't let any app do,** and what SocialSphere does instead:
+
+- **Change an Instagram profile** (name, bio, link, picture, settings). The Profiles page writes the bio with you, shows it in a preview, copies it, opens Instagram, and then checks the live profile until the new text is there. Tools that change it directly use unofficial ways that need your password and can get the account blocked, so SocialSphere doesn't.
+- **Change an Instagram caption or picture** after posting. Use **Change it and post again**, or the Instagram app.
+- **Publish stickers people tap** in a story.
+- **Answer a message** more than 24 hours after the person's last one.
+
+**Privacy.** Comments and messages are fetched when somebody opens the Inbox and are never saved; only the "done" marks are. An answer is sent only when somebody presses **Send**. AI suggestions are asked for one comment at a time. The public privacy policy describes all of this, so keep the two in step.
+
 ## Simulated and demo data
 
-- **Publishing is simulated by default.** Real posting needs a verified account, the right permissions, `Meta__LivePublishingEnabled=true` and a plan that allows it (Enterprise or Organization; the Demo plan is always simulated), and the post's text must not be labeled demo content (text from the built-in demo writer can be sent live for one **Publish now** if you tick the confirmation box). Simulated publishes are labeled everywhere and logged. See *Posting live to Facebook*.
+- **Publishing is simulated by default.** Real posting needs a verified account, the right permissions, `Meta__LivePublishingEnabled=true` and a plan that allows it (Enterprise or Organization; the Demo plan is always simulated), and the text must be your own, or text from the built-in sample writer that you confirmed when you published or scheduled it. Simulated publishes are labeled everywhere and logged. See *Posting live to Facebook*.
 - **Billing is simulated.** Plan prices are for show. Nothing is charged and no payment details are collected anywhere.
 - **Unconnected platforms** use a labeled sample profile ("DEMO CONTENT").
 - **Seeded content and analytics** are marked as sample in the database (`IsSample`) and in the app (dashboard badges, calendar "Includes sample posts", "Sample analytics"). They never claim to come from a live account. Publishing for the demo user is always simulated.
 - **Sample pictures** are illustrations that say "SAMPLE IMAGE" on them, not photographs of a real business.
-- **Videos publish as simulated posts** that use the cover picture (and are refused for live publishing), and **stories are never published**. The demo account has one labeled sample story.
+- **A practice publish sends nothing at all**, whatever the post or story holds. The demo account has one labeled sample story.
 
 ## Git
 
@@ -496,9 +564,9 @@ git commit -m "SocialSphere AI: setup, schema, login, dashboard, content studio,
 | Address | What it is |
 | --- | --- |
 | `/` | Home: a live "Try it right here" demo, email-first sign-up, a tour of real screenshots, how it works, feature tiles, Facebook and Instagram, plans, questions |
-| `/features` | Six feature sections with screenshots, plus the small things that save time |
-| `/how-it-works` | The four steps from idea to a post that goes out on time |
-| `/facebook-instagram` | What works with Facebook Pages and Instagram professional accounts, how connecting works, and an honest list of what isn't there yet |
+| `/features` | Eight feature sections with screenshots, plus the small things that save time |
+| `/how-it-works` | The five steps from an idea to the comments under the post |
+| `/facebook-instagram` | What works with Facebook Pages and Instagram professional accounts, how connecting works, and an honest list of what Facebook and Instagram allow |
 | `/pricing` | The live plans from `/api/plans`, a side-by-side table (cards on phones) and plan questions |
 | `/faq` | Searchable questions, filtered by topic |
 | `/privacy` | The privacy policy (`features/legal/`), with a contents list |
@@ -511,15 +579,88 @@ How it works, in brief:
 - **Plans and prices are not written into the site.** Names, prices and limits come from `/api/plans` through `PlanStateService`, so changing them in the backend changes the site. If the list can't be loaded, the site shows a "Try again" message instead.
 - **Fills every screen.** Everything is sized in `rem`, and the root size grows with the screen (see `html.s-dark` in `site.base.scss`, which also looks at the height so an ultra-wide monitor doesn't get oversized text). The full menu shows from 1200 px; below that there is a menu button, and phones get a Start free bar after scrolling.
 - **Effects** (pointer spotlight, tilt, ripple, magnetic buttons, scroll reveal, parallax, the headline that swells towards the pointer, tabs with a wipe, animated questions) are directives in `site.directives.ts`. They are switched off or shown finished when the visitor's device asks for reduced motion.
-- **Wording.** Pages only claim what the app does today: stories are drafts (not posted), video can be added but is not posted live, Instagram posts need a picture, the analytics shown are sample data, and billing is in preview with nothing charged. "No card needed" and "sample data" lines should be revisited when billing and real analytics go live.
+- **Wording.** Pages only claim what the app does today, and say what Facebook and Instagram don't let any app do (tappable story stickers, changing an Instagram caption or bio). The analytics pictures show sample data and say so, and billing is in preview with nothing charged. "No card needed" should be revisited when billing goes live.
 - **Component styles budget.** `angular.json` allows component styles up to 12 kB (warning) and 24 kB (error), because the site's base styles and demo styles are larger than the old 8/16 kB limits.
 - The old single-page home (`features/landing/` and `public/landing/`) is no longer used and can be deleted.
+- **When a feature changes, change these together:** `site.data.ts` (features, questions), `pages/platforms.page.*`, the privacy policy and this file.
 
 **Messages customers see are plain; the detail goes to the log.** Anything shown to a customer (cards, banners, toasts, error answers from the API) avoids setting names, tokens, "Graph API", "simulated", "demo writer" and similar. Facebook and Instagram errors are translated in one place (`MetaGraphClient.FriendlyError`) by Meta's error code, and OpenAI failures in `OpenAiClient`. The real reason, including Meta's own message and trace ID, is written to the API log as a warning, so whoever runs the server can still find it. The troubleshooting table below lists what the customer sees next to what to check.
 
-**Privacy policy.** A public privacy policy is at `/privacy` (`frontend/src/app/features/legal/`). It is part of the public website (linked from the footer, sign-in and sign-up) and is readable without signing in, so it can be given to Meta as the app's Privacy Policy URL (use the public address of your deployment plus `/privacy`). Before real customers use the service, set `contactEmail` in `privacy.page.ts` and have the wording checked for the places you operate in; change the `updated` date whenever the text changes.
+**Privacy policy.** A public privacy policy is at `/privacy` (`frontend/src/app/features/legal/`). It is part of the public website (linked from the footer, sign-in and sign-up) and is readable without signing in, so it can be given to Meta as the app's Privacy Policy URL (use the public address of your deployment plus `/privacy`). Before real customers use the service, fill in your company, address, contact email and privacy contact in `legal.config.ts`, and have the wording checked for the places you operate in. For Meta's **Data deletion instructions** field use the same address plus `/privacy#delete`.
 
 **Administrator-only detail** (the publishing settings panel on *Social accounts*, account IDs, token and permission lists, and the manual token form) is shown only in development builds (`ng serve`), collapsed under "Advanced" on each card. A production build (`ng build`) hides it.
+
+## Hosting on IIS
+
+IIS runs both parts as **one website**: the frontend folder is the site, and the backend folder is an application called `api` inside it. So there is one address and one certificate, and the browser never has to talk to a second server.
+
+| Folder | What it is |
+|---|---|
+| `publish\frontend` | The app's pages |
+| `publish\backend` | The server. Its `.env` (settings) and `App_Data` (keys, uploaded pictures and videos) belong to this copy: back them up and keep them |
+
+They can be moved anywhere; use the new paths below. `publish-iis.cmd` builds them again after a change. It takes the server offline while it copies, and keeps `.env`, `App_Data` and both `web.config` files.
+
+**What the PC needs:** IIS, the .NET 8 (or newer) **ASP.NET Core Hosting Bundle** installed after IIS, and PostgreSQL. (PostgreSQL in Docker Desktop only runs once somebody has signed in to Windows.) For posts scheduled while nobody has the site open, also turn on **Application Initialization**: *Turn Windows features on or off*, Internet Information Services, World Wide Web Services, Application Development Features.
+
+### 1. Settings
+
+Copy your `.env` into `publish\backend`. In that copy:
+
+- Set the address people open the site at: `Meta__AppUrl=https://localhost` (or your own domain).
+- Delete the line `Meta__OAuthRedirectUri` if there is one. It would send people back to the old address after they log in to Facebook.
+
+Then decide about the data:
+
+- **Keep your accounts and posts:** leave the connection string as it is, and copy the folder `backend\SocialSphere.Api\App_Data\uploads` into `publish\backend\App_Data` so the pictures are there too.
+- **Start clean (best for customers):** give the database a new name in the connection string, for example `Database=socialsphere_live`. The server creates it, if the database user is allowed to.
+
+### 2. Certificate and permissions
+
+Open **Windows PowerShell as administrator** and run this. It makes a certificate for `https://localhost` that this PC trusts, and lets IIS read the folders and save files:
+
+```powershell
+$cert = New-SelfSignedCertificate -DnsName "localhost", $env:COMPUTERNAME -CertStoreLocation Cert:\LocalMachine\My -FriendlyName "SocialSphere" -NotAfter (Get-Date).AddYears(5)
+Export-Certificate -Cert $cert -FilePath "$env:TEMP\socialsphere.cer" | Out-Null
+Import-Certificate -FilePath "$env:TEMP\socialsphere.cer" -CertStoreLocation Cert:\LocalMachine\Root | Out-Null
+icacls "D:\TBS\SocialSphere\publish" /grant "IIS_IUSRS:(OI)(CI)RX" "IUSR:(OI)(CI)RX"
+icacls "D:\TBS\SocialSphere\publish\backend\App_Data" /grant "IIS_IUSRS:(OI)(CI)M"
+```
+
+Other computers don't trust this certificate. See *On the internet* below for one that everybody trusts.
+
+### 3. The website
+
+In **IIS Manager**:
+
+1. **Application Pools**, **Add Application Pool**: name `SocialSphere`, .NET CLR version **No Managed Code**. Then open its **Advanced Settings** and set **Start Mode** to `AlwaysRunning`, **Idle Time-out (minutes)** to `0` and **Regular Time Interval (minutes)** to `0`. Otherwise IIS stops the server when nobody visits, and scheduled posts wait.
+2. **Sites**, **Add Website**: name `SocialSphere`, application pool `SocialSphere`, physical path `D:\TBS\SocialSphere\publish\frontend`. Binding: type **https**, port **443**, host name empty, SSL certificate **SocialSphere**.
+3. Right-click the new site, **Add Application**: alias **`api`** (exactly this), application pool `SocialSphere`, physical path `D:\TBS\SocialSphere\publish\backend`.
+4. Right-click `api`, **Manage Application**, **Advanced Settings**: set **Preload Enabled** to `True` (this is what needs Application Initialization).
+
+### 4. Check it
+
+Open `https://localhost/api/health`. It should say `"connected":true` and `"canSaveFiles":true`. Then open `https://localhost` and create an account. The demo account can't be used here (for a PC only you use, `Demo__Enabled=true` in its `.env` turns it back on).
+
+### 5. Facebook and Instagram
+
+- In your Meta app, add `https://localhost/api/accounts/facebook/connect/callback` under **Valid OAuth Redirect URIs** (your own address if you changed it).
+- Click **Reconnect** on the Social accounts page. Saved connections are encrypted with keys that only the copy that made them has, so the hosted site can't use the ones from development.
+- **Instagram** still needs a public address for pictures. Point the tunnel at the hosted site, `cloudflared tunnel --url https://localhost --no-tls-verify`, and put its address in `Meta__PublicBaseUrl`. With a domain of your own, use that and no tunnel.
+- After changing `.env`, choose **Recycle** on the application pool.
+
+### On the internet, with your own domain
+
+- Point the domain at the server and open ports 80 and 443. Use a certificate that every browser trusts: a free one from Let's Encrypt (the Windows program **win-acme** gets it, adds it to IIS and renews it), or one you bought (IIS Manager, **Server Certificates**, **Import**).
+- Set `Meta__AppUrl` and `Meta__PublicBaseUrl` to `https://your-domain`, and add its callback address in Meta.
+- IIS can send `http://` visitors to `https://` by itself: [HSTS and redirect settings](https://learn.microsoft.com/en-us/iis/get-started/whats-new-in-iis-10-version-1709/iis-10-version-1709-hsts). Don't turn that on for `localhost`: browsers would remember it and might refuse `http://localhost:4200`.
+- Use Windows Server or a hosting provider for customers. IIS on a desktop Windows answers only a few requests at the same time.
+
+### `start-dev.cmd` next to the hosted site
+
+They can run at the same time. On the same database, the hosted site sends the scheduled posts and the development server leaves them alone. But each account has one saved connection: if you reconnect Facebook or Instagram on `http://localhost:4200`, the hosted site loses it. Two databases avoid that.
+
+If two copies of the server run at once, which IIS does for a moment whenever it recycles, only one of them sends scheduled posts (a PostgreSQL advisory lock), so nothing is posted twice.
 
 ## Troubleshooting
 
@@ -539,7 +680,7 @@ How it works, in brief:
 | Upload says "isn't a supported image" | Only JPEG, PNG and still WebP are accepted, judged by the file's contents. Re-save the picture in one of those formats |
 | Upload says you reached the upload limit | Delete unused pictures, or switch to a bigger plan on **Plan & usage** (or raise `Media__MaxFilesPerUser` if you set it). Unused uploads older than 24 hours are cleaned up automatically |
 | Video upload says "isn't a supported video" | Only MP4 and MOV are accepted, judged by the file's contents. Export the video as MP4 (H.264) and try again |
-| Video upload says it is too large | The limit is the smaller of your plan's size (25 / 50 / 100 MB) and `Media__MaxVideoBytes` (default 100 MB, at most 200 MB). Compress or shorten the video. Behind IIS, its own request limit applies as well |
+| Video upload says it is too large | The limit is the smaller of your plan's size (25 / 50 / 100 MB) and `Media__MaxVideoBytes` (default 100 MB, at most 200 MB). Compress or shorten the video. IIS has a limit of its own; the published `web.config` sets it just above 200 MB |
 | A video uploads but won't play in the preview | Browsers preview H.264 reliably. The warning under the video names the codec. Re-export as H.264, or ignore it if you only need the cover |
 | Video warning says the file isn't "web optimized" | Re-export with "fast start" or "web optimized" turned on. It is advice, not a block |
 | Story says "Sample content from our writer" | Expected while AI writing is off (`OpenAI__ApiKey` not set) or when the AI failed. The note says which, and the API log has the reason. The AI chat then understands a short list of instructions and replies with examples to anything else |
@@ -551,6 +692,8 @@ How it works, in brief:
 | Scheduling says a time "doesn't exist" or "happens twice" | That wall-clock time falls in a daylight-saving change in the chosen zone. Pick a time outside the changeover hour |
 | Calendar shows "Time has passed" on a scheduled post | The publisher sends posts within about 30 seconds of their time, so this means it is retrying after an error, was more than 12 hours late (the API was off), or `Publishing__BackgroundEnabled=false`. Check the Publish log, then **Publish now** or reschedule |
 | **Publish now** says it will be a practice publish | It says why: sample text (tick "I've read this text and want it posted live" to send it live), the Demo plan, an account that isn't connected or needs attention, or `Meta__LivePublishingEnabled=false` |
+| A scheduled post didn't go live and the Publish log says "Sample content" | The text came from the built-in sample writer (`OpenAI__ApiKey` isn't set, or OpenAI failed) and the box "I've read this text and want it posted live" wasn't ticked when it was scheduled. Open the post from the log, duplicate it, tick the box and schedule it again. Or change the words, or set an OpenAI key: then no tick is needed |
+| A yellow bar says the server is still running an earlier version | The app updated itself and the API didn't. Run `start-dev.cmd` again and refresh the page |
 | A post says "SocialSphere doesn't have permission to do that on Facebook" | Meta refused the request. The API log has Meta's own error code and message on a line starting "Meta answered". Usually the token lacks `pages_manage_posts`, belongs to another Page or was revoked. Click **Reconnect with Facebook** and keep every permission on |
 | The Facebook card says "Your connection to Facebook has ended" | Meta says the saved token is dead and the server had no user token to make a new one from (or that one is dead too). Click **Reconnect with Facebook** on the card. Also check `Meta__AppId` and `Meta__AppSecret` are set: without them a token can't be renewed |
 | The card says "Connecting Facebook isn't available right now" and the button is greyed out | `Meta__AppId` and `Meta__AppSecret` aren't set in `.env` (or the API wasn't restarted after setting them). The API log names the missing settings |
@@ -563,9 +706,25 @@ How it works, in brief:
 | "Some permissions were left out, so SocialSphere can't post to Instagram yet" | The login didn't grant `instagram_basic` or `pages_read_engagement`. Untick nothing at Facebook's screen. If the app uses Facebook Login for Business, add the four Instagram permissions to the configuration in `Meta__LoginConfigId` |
 | The Instagram card or a post says "Live Instagram posting isn't available right now" | Instagram downloads pictures from the internet and `Meta__PublicBaseUrl` isn't set (or isn't an https address). Start a tunnel to port 5081, set `Meta__PublicBaseUrl` to its https address in `.env` and restart the API (see *Posting live to Instagram*). The API log says so too |
 | Instagram says "couldn't load the picture for this post" | The tunnel isn't running, or `Meta__PublicBaseUrl` isn't its current address (free tunnels change address on every start). The API log has a line saying so. Open `Meta__PublicBaseUrl` + `/api/health` in a browser to check, fix `.env` and restart the API |
-| Instagram says it needs a JPEG, or the picture is too tall or wide | Live Instagram posts take JPEG pictures between 4:5 and 1.91:1. Convert or crop the picture, upload it again and save the post |
+| Instagram says it needs a JPEG, or the picture is too tall or wide | Live Instagram posts take JPEG pictures between 4:5 and 1.91:1. Press **Fix for Instagram** under the pictures in the composer and save the post |
+| **Turn on** leads to a Facebook page that says "Invalid Scopes" | The permission isn't added to your Meta app yet. Add it to the app's use case (see the table in *More than posting*) and press **Turn on** again. Your connection and everything that was on keeps working |
+| **Turn on** comes back and the feature is still off | If `Meta__LoginConfigId` is set, Facebook asks only for what is in that configuration, so its window never showed the new permissions. Add them there: your Meta app, **Facebook Login for Business**, **Configurations** (and to the app's use case first). The card on **Social accounts** lists exactly what is missing (in development builds), and so does a warning in the API log. Without a configuration, the permission was left off at Facebook's approval screen, or it isn't in a use case of your app yet. Facebook gives all the permissions a configuration asks for, or none |
+| You can see a Facebook post or reply that SocialSphere made, but other people can't | Your Meta app is still in Development mode (its dashboard says "Development" or "Unpublished"). Meta shows what such an app creates only to people with a role on it. While you test, give the other person the **Tester** role under **App roles** (for an app in a business portfolio, in Business settings). For everybody else, publish the app: fill in the privacy policy address, the data deletion address and the category under **App settings**, **Basic**, then choose **Publish**. The addresses have to be public, so `localhost` doesn't work. Meta recommends App Review first |
+| The Inbox shows comments without a name | Facebook and Instagram leave out the name when the person's privacy settings or your app's access level don't allow it |
+| Statistics stay empty for Facebook | Facebook gives daily numbers only for Pages with at least 100 likes. The numbers of each post still show |
+| A video stays on "Instagram is preparing the video" | Instagram converts every video before it can go up. After `Meta__VideoWaitSeconds` (10 minutes) it gives up and says so, and the post is a draft again |
+| The publish log says **Please check** | The connection was lost at the moment the post went up, so it may be there. Look on Facebook or Instagram before you publish it again |
 | The Instagram card says "isn't linked to a Facebook Page you manage any more" | The Instagram account was unlinked from the Page, or the Page wasn't ticked at login. Link it again in Instagram, then click **Reconnect with Instagram** and tick the Page |
 | **Publish now** is greyed out | Save your changes first. For Instagram, add a picture |
 | Login page says "The demo account isn't ready yet" | The API couldn't reach PostgreSQL at startup, so nothing was seeded. Fix the connection, then restart the API (or run it with `--reset-db`) |
 | "Your sign-in is no longer valid" after restarting | `Jwt__SigningKey` isn't set, so the API used a temporary key. Set it in `.env` to keep logins across restarts. It also appears after `--reset-db` if a different user was signed in |
-| A card says the connection "needs to be set up again" | Encryption keys are per machine (`App_Data/keys`), so a token saved on another machine can't be read. Click **Reconnect** |
+| A card says the connection "needs to be set up again" | Encryption keys belong to one copy of the server (`App_Data/keys`), so a token saved by another one can't be read: another machine, or development and the hosted site. Click **Reconnect** |
+| A scheduled post came back as a draft and the Publish log says the connection "has ended" or "needs to be set up again" | The account was connected when you scheduled it and wasn't any more when its time came. Click **Reconnect** on the Social accounts page and schedule it again |
+| IIS: **HTTP Error 500.19** | IIS can't read a `web.config`. Code `0x8007000d`: the ASP.NET Core Hosting Bundle is missing or was installed before IIS, so run its installer again (Repair). Code `0x80070021`: run `%windir%\system32\inetsrv\appcmd unlock config -section:system.webServer/handlers` as administrator |
+| IIS: **HTTP Error 500.30**, **500.31** or another 500.3x | The server didn't start. Look in Event Viewer, Windows Logs, Application, or turn on `stdoutLogEnabled` in the backend's `web.config` and look in `App_Data\logs` |
+| IIS: `https://localhost/api/health` opens the app or a 404 page | The application inside the site isn't called `api`, or its physical path isn't the backend folder |
+| IIS: health says `"connected":false` | PostgreSQL isn't running, or the connection string in `publish\backend\.env` is wrong. `"configured":false` means that the `.env` isn't in that folder |
+| IIS: health says `"canSaveFiles":false`, or people are signed out after every restart | IIS may not write to `publish\backend\App_Data`. Run the second `icacls` line from *Hosting on IIS* again |
+| IIS: **HTTP Error 401.3** or 500.19 with `0x80070005` | IIS may not read the folders. Run the first `icacls` line from *Hosting on IIS* again |
+| IIS: opening pages works, but saving or deleting gives error 405 | The Windows feature **WebDAV Publishing** is on and refuses it. Turn it off |
+| IIS: scheduled posts only go out after somebody opens the site | Set **Start Mode** to `AlwaysRunning`, **Idle Time-out** to `0` and **Preload Enabled** to `True`, and turn on the Windows feature **Application Initialization** |

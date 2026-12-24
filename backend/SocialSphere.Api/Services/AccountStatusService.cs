@@ -20,6 +20,23 @@ public sealed class AccountStatusService(AccountStore store, IOptions<MetaOption
         return (Build(platform, acc, await plans.AllowsLivePublishingAsync(ct)), acc);
     }
 
+    /// <summary>
+    /// What is wrong with a connection that used to work and is all that keeps a post from going live, or null. Not for people
+    /// whose posts are practice anyway: nothing connected, never checked, the Demo plan, or live posting paused.
+    /// </summary>
+    public async Task<string?> BrokenConnectionAsync(SocialPlatform platform, CancellationToken ct = default)
+    {
+        if (!options.Value.LivePublishingEnabled || await store.GetAsync(platform, ct) is not { } acc || string.IsNullOrEmpty(acc.ProtectedAccessToken)) return null;
+        if (!await plans.AllowsLivePublishingAsync(ct)) return null;
+
+        var v = acc.Verification;
+        if (store.UnprotectToken(acc) is null) return $"Your {platform} connection needs to be set up again. Click Reconnect with {platform} on the Social accounts page.";
+        if (v.State == VerificationState.Failed) return string.IsNullOrWhiteSpace(v.Error) ? $"Your {platform} connection isn't working. Click Reconnect with {platform} on the Social accounts page." : v.Error;
+        if (v.State == VerificationState.Verified && v.PermissionsConfirmed && PlatformRules.RequiredPermissions(platform).Except(v.GrantedPermissions).Any())
+            return $"SocialSphere is missing some permissions on {platform}. Click Reconnect with {platform} on the Social accounts page and keep every permission switched on.";
+        return null;
+    }
+
     private AccountStatusDto Build(SocialPlatform platform, StoredAccount? acc, bool planAllowsLive)
     {
         var required = PlatformRules.RequiredPermissions(platform);
@@ -29,7 +46,7 @@ public sealed class AccountStatusService(AccountStore store, IOptions<MetaOption
         {
             notices.Add($"{platform} isn't connected yet. Posts you publish are practice only and nothing is posted.");
             return new AccountStatusDto(platform, false, null, null, false, null, VerificationState.NotVerified, null, null,
-                required, [], required, false, PublishMode.Demo, notices);
+                required, [], required, false, PublishMode.Demo, notices, MetaFeatures.Describe(platform, null, options.Value));
         }
 
         var v = acc.Verification;
@@ -82,6 +99,7 @@ public sealed class AccountStatusService(AccountStore store, IOptions<MetaOption
         var mode = canGoLive ? PublishMode.Live : PublishMode.Simulated;
 
         return new AccountStatusDto(platform, true, acc.DisplayName, acc.AccountId, hasToken, acc.TokenUpdatedAt,
-            v.State, v.CheckedAt, v.RemoteName, required, v.GrantedPermissions, missing, v.PermissionsConfirmed, mode, notices);
+            v.State, v.CheckedAt, v.RemoteName, required, v.GrantedPermissions, missing, v.PermissionsConfirmed, mode, notices,
+            MetaFeatures.Describe(platform, v, options.Value));
     }
 }

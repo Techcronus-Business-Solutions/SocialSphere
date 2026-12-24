@@ -186,7 +186,7 @@ public static class DemoData
                 Id = Guid.NewGuid(), UserId = userId, PostId = post.Id, Platform = post.Platform,
                 Mode = PublishMode.Demo, Success = true, Simulated = true,
                 ExternalPostId = $"sim_{post.Platform.ToString().ToLowerInvariant()}_{post.Id:N}"[..28],
-                Message = $"Simulated publish on {post.Platform} (sample data). Nothing was posted.",
+                Message = $"Practice publish on {post.Platform} (sample data). Nothing was posted.",
                 Reasons = ["Sample data created by the demo seed."],
                 TextPreview = post.Caption.Length > 140 ? post.Caption[..140] + "…" : post.Caption,
                 IsDemoContent = true,

@@ -19,6 +19,7 @@ import { asJpegFile, frameAt } from '../../core/video-frame';
 import { HasUnsavedChanges } from '../../core/unsaved-changes.guard';
 import { StorySlideComponent, ElementChange } from '../../shared/story-slide.component';
 import { StudioTabsComponent } from '../../shared/studio-tabs.component';
+import { StoryPublishComponent, uploadFrames } from './story-publish.component';
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
@@ -39,12 +40,12 @@ const SOURCE_LABELS: Record<ContentSource, string | null> = { Manual: null, Open
 /**
  * The Story maker: write a multi-slide vertical story with the AI, change it by chatting, and finish it by hand with
  * draggable text, interactive stickers and picture or video backgrounds. Opens as a brief and "My stories"; once a story
- * is written or opened it becomes the editor (/studio/story/:id). Stories are saved drafts: publishing them is not part of
- * this version, and Instagram's API can't publish polls, quizzes, question boxes, sliders or link stickers at all.
+ * is written or opened it becomes the editor (/studio/story/:id). A saved story can be published or scheduled to Instagram and
+ * Facebook as pictures and videos; polls, quizzes, question boxes, sliders and link stickers can't be published by any app.
  */
 @Component({
   selector: 'app-story-page',
-  imports: [ReactiveFormsModule, DatePipe, RouterLink, MatIconModule, MatProgressSpinnerModule, StorySlideComponent, StudioTabsComponent],
+  imports: [ReactiveFormsModule, DatePipe, RouterLink, MatIconModule, MatProgressSpinnerModule, StorySlideComponent, StudioTabsComponent, StoryPublishComponent],
   templateUrl: './story.page.html',
   styleUrl: './story.page.scss',
 })
@@ -98,7 +99,9 @@ export class StoryPage implements HasUnsavedChanges {
   protected readonly selectedLabel = computed(() => (this.selected() ? describeElement(this.selected()!) : ''));
   protected readonly guides = signal(false);
   protected readonly stickerMenu = signal(false);
-  protected readonly panel = signal<'edit' | 'ai'>('edit');
+  protected readonly panel = signal<'edit' | 'ai' | 'publish'>('edit');
+  /** The story as the server has it, for publishing. */
+  protected readonly stored = signal<Story | null>(null);
 
   // ---------- writing, saving ----------
   protected readonly generating = signal(false);
@@ -259,9 +262,10 @@ export class StoryPage implements HasUnsavedChanges {
     c.platform.setValue(s.platform);
     c.tone.setValue(s.tone);
     c.objective.setValue(s.objective ?? '');
+    this.stored.set(s);
     this.title.set(s.title);
     this.slides.set(s.slides);
-    this.index.set(0);
+    this.index.update((i) => Math.min(i, Math.max(0, s.slides.length - 1)));
     this.selectedId.set(null);
     this.source.set(s.source);
     this.isSample.set(s.isSample);
@@ -275,6 +279,7 @@ export class StoryPage implements HasUnsavedChanges {
 
   private resetEditor(): void {
     this.discardFresh();
+    this.stored.set(null);
     this.title.set('');
     this.slides.set([]);
     this.index.set(0);
@@ -374,14 +379,25 @@ export class StoryPage implements HasUnsavedChanges {
     };
   }
 
-  protected save(): void {
+  protected async save(): Promise<void> {
     if (this.saving() || !this.slides().length) return;
     this.saving.set(true);
     this.saveError.set(null);
     this.saveLimit.set(false);
     this.notice.set(null);
     const id = this.id();
-    const request = id ? this.api.updateStory(id, this.toInput()) : this.api.createStory(this.toInput());
+    const input = this.toInput();
+    // A scheduled story goes up as pictures, so they are drawn again: what goes up is always what was saved last.
+    if (this.stored()?.status === 'Scheduled' && JSON.stringify(this.stored()!.slides) !== JSON.stringify(input.slides)) {
+      try {
+        input.frames = await uploadFrames(input.slides, this.media, this.api);
+      } catch {
+        this.saving.set(false);
+        this.saveError.set('The new pictures for this scheduled story couldn’t be uploaded, so nothing was saved. Please try again.');
+        return;
+      }
+    }
+    const request = id ? this.api.updateStory(id, input) : this.api.createStory(input);
     request.subscribe({
       next: (s) => {
         this.saving.set(false);
@@ -401,6 +417,11 @@ export class StoryPage implements HasUnsavedChanges {
         this.saveError.set(errorMessage(e));
       },
     });
+  }
+
+  /** The story was published, scheduled or taken off the schedule. The slides themselves didn't change. */
+  protected onPublishChange(s: Story): void {
+    this.stored.set(s);
   }
 
   protected duplicate(): void {

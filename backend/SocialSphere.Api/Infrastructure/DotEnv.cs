@@ -1,9 +1,9 @@
 namespace SocialSphere.Api.Infrastructure;
 
 /// <summary>
-/// Loads KEY=VALUE pairs from the repository's ".env" file into environment variables, so the API
-/// and docker-compose share one local config file. Development only; variables that are already
-/// set win. Values are never logged.
+/// Loads KEY=VALUE pairs from a ".env" file into environment variables: in Development the repository's file, which the API
+/// shares with docker-compose, and for a published server the file next to it. Variables that are already set win. Values are
+/// never logged.
 /// </summary>
 public static class DotEnv
 {

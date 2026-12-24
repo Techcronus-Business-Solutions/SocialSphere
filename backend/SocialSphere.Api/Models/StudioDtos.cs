@@ -86,8 +86,82 @@ public sealed class PostRequest
     [RegularExpression(SocialSphere.Api.Services.Media.MediaStore.VideoNamePatternText, ErrorMessage = "That isn't a valid video name.")]
     public string? VideoName { get; set; }
 
-    /// <summary>Where the text came from. Only used when a post is created: Manual, OpenAI or DemoFallback.</summary>
+    /// <summary>
+    /// Pictures (and, for Instagram, videos) that follow the first one, in order. Together with the first a post can have ten.
+    /// </summary>
+    [MaxLength(9, ErrorMessage = "A post can have up to 10 pictures.")]
+    public List<PostMediaInput>? More { get; set; }
+
+    /// <summary>A comment to add under the post as soon as it is live.</summary>
+    [StringLength(2_200)]
+    public string? FirstComment { get; set; }
+
+    /// <summary>Instagram usernames invited to share the post on their own profile (up to three).</summary>
+    [MaxLength(3, ErrorMessage = "Invite at most 3 collaborators.")]
+    public List<string>? Collaborators { get; set; }
+
+    /// <summary>Instagram: switch comments off once the post is live.</summary>
+    public bool CommentsOff { get; set; }
+
+    /// <summary>Instagram: show a Reel only on the Reels tab, not in the main feed.</summary>
+    public bool ReelOnly { get; set; }
+
+    /// <summary>For a post that goes to both channels: make the same change to the other version too.</summary>
+    public bool ApplyToPair { get; set; }
+
+    /// <summary>When creating a post: also make a version of it for the other channel.</summary>
+    public bool BothChannels { get; set; }
+
+    /// <summary>
+    /// Where the text came from: Manual, OpenAI or DemoFallback. Used when a post is created, and when sample text is changed:
+    /// it says whether the new words are the person's own or another idea they picked.
+    /// </summary>
     public ContentSource? Source { get; set; }
+}
+
+/// <summary>One picture or video after the first in a post.</summary>
+public sealed class PostMediaInput
+{
+    [Required, RegularExpression(SocialSphere.Api.Services.Media.MediaStore.NamePatternText, ErrorMessage = "That isn't a valid picture or video name.")]
+    public string Name { get; set; } = "";
+
+    [StringLength(500)]
+    public string? Alt { get; set; }
+
+    /// <summary>For a video: the still picture shown for it here.</summary>
+    [RegularExpression(SocialSphere.Api.Services.Media.MediaStore.ImageNamePatternText, ErrorMessage = "That isn't a valid image name.")]
+    public string? Cover { get; set; }
+}
+
+public sealed record PostMediaDto(string Name, string? Alt, string? Cover);
+
+/// <summary>The version of the same post on the other channel. Who wrote its words can differ, because each version can be changed on its own.</summary>
+public sealed record PostPairDto(Guid Id, SocialPlatform Platform, PostStatus Status, bool SameContent, ContentSource Source, bool IsSample, bool LiveConfirmed);
+
+/// <summary>What the person can still do with a post that is on Facebook or Instagram.</summary>
+/// <param name="CanEdit">Its text can be changed from here (Facebook only; Instagram doesn't let any app do that).</param>
+/// <param name="CanDelete">It can be deleted from here.</param>
+/// <param name="CanSwitchComments">Comments can be turned on and off from here (Instagram only).</param>
+public sealed record LivePostDto(string? Link, bool CanEdit, bool CanDelete, bool CanSwitchComments, bool CommentsOff, DateTimeOffset? EditedAtUtc, DateTimeOffset? RemovedAtUtc);
+
+public sealed class LivePostEditRequest
+{
+    [StringLength(300)]
+    public string? Hook { get; set; }
+
+    [StringLength(20_000)]
+    public string Caption { get; set; } = "";
+
+    [StringLength(200)]
+    public string? CallToAction { get; set; }
+
+    [MaxLength(60)]
+    public List<string>? Hashtags { get; set; }
+}
+
+public sealed class CommentsSwitchRequest
+{
+    public bool On { get; set; }
 }
 
 public sealed record PostDto(
@@ -112,10 +186,24 @@ public sealed record PostDto(
     string? ScheduledTimeZone,
     ContentSource Source,
     bool IsSample,
+    /// <summary>The person has confirmed that this scheduled sample-writer text may go to the real account.</summary>
+    bool LiveConfirmed,
     int CharacterCount,
     int CharacterLimit,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    /// <summary>The pictures and videos after the first one, in order.</summary>
+    IReadOnlyList<PostMediaDto> More,
+    string? FirstComment,
+    IReadOnlyList<string> Collaborators,
+    bool CommentsOff,
+    bool ReelOnly,
+    Guid? PairId,
+    /// <summary>Filled in when one post is opened, not in lists.</summary>
+    PostPairDto? Pair,
+    DateTimeOffset? PublishedAtUtc,
+    /// <summary>For a post that is really on Facebook or Instagram: its address and what can be done with it. Null otherwise.</summary>
+    LivePostDto? Live);
 
 /// <summary>
 /// An uploaded picture or video. Fetch a picture from <see cref="Path"/> with the sign-in token. To play a video, ask
@@ -142,6 +230,12 @@ public sealed class ScheduleRequest
     /// <summary>IANA time zone the time was chosen in, e.g. "Asia/Kolkata".</summary>
     [Required, StringLength(64)]
     public string TimeZone { get; set; } = "";
+
+    /// <summary>
+    /// "I've read this text and want it posted live", for text from the sample writer. True or false is remembered with the
+    /// post; left out (a post that is only moved to another time), what was said before still counts.
+    /// </summary>
+    public bool? ConfirmDemoText { get; set; }
 }
 
 /// <summary>
@@ -153,7 +247,9 @@ public sealed record CalendarDto(
     string From,
     string To,
     IReadOnlyList<PostDto> Items,
-    IReadOnlyList<PostDto> Drafts);
+    IReadOnlyList<PostDto> Drafts,
+    /// <summary>Scheduled and published stories on the same days.</summary>
+    IReadOnlyList<CalendarStoryDto> Stories);
 
 // ---------- Content Studio ----------
 

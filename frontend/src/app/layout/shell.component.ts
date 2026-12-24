@@ -1,5 +1,5 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, isDevMode, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDividerModule } from '@angular/material/divider';
@@ -15,6 +15,7 @@ import { environment } from '../../environments/environment';
 import { AccountStateService } from '../core/account-state.service';
 import { AuthService } from '../core/auth.service';
 import { HealthService } from '../core/health.service';
+import { SERVER_VERSION } from '../core/models';
 import { PlanStateService } from '../core/plan-state.service';
 
 interface NavItem {
@@ -47,7 +48,9 @@ export class ShellComponent implements OnInit {
     { path: '/dashboard', label: 'Dashboard', icon: 'space_dashboard' },
     { path: '/studio', label: 'AI Content Studio', icon: 'auto_awesome' },
     { path: '/calendar', label: 'Content Calendar', icon: 'calendar_month' },
+    { path: '/inbox', label: 'Inbox', icon: 'forum' },
     { path: '/analytics', label: 'Analytics', icon: 'monitoring' },
+    { path: '/profiles', label: 'Profiles', icon: 'badge' },
     // Growth Advisor is switched off for now (planned for a later release). To bring it back, uncomment this line, the
     // /advisor route in app.routes.ts, and the two links in dashboard.page.html and analytics.page.html.
     // { path: '/advisor', label: 'Growth Advisor', icon: 'tips_and_updates' },
@@ -57,6 +60,9 @@ export class ShellComponent implements OnInit {
     { path: '/settings/plan', label: 'Plan & usage', icon: 'workspace_premium' },
     { path: '/publish-log', label: 'Publish log', icon: 'history' },
   ];
+
+  /** In development the app picks up changes by itself and the server doesn't, which is easy to forget. Customers never see this. */
+  protected readonly oldServer = computed(() => { const s = this.state.system(); return isDevMode() && !!s && (s.serverVersion ?? 0) < SERVER_VERSION; });
 
   /** Tablet/phone widths: navigation becomes an overlay drawer. */
   protected readonly compact = toSignal(

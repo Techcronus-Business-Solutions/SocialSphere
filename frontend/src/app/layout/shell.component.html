@@ -92,6 +92,12 @@
       }
     </mat-toolbar>
 
+    @if (oldServer()) {
+      <div class="banner warn" role="status">
+        <mat-icon>update</mat-icon>
+        <span><strong>For developers:</strong> the server is still running an earlier version, so the last changes don’t work yet. Run <code>start-dev.cmd</code> again, then refresh this page.</span>
+      </div>
+    }
     @if (health.problem(); as problem) {
       <div class="banner bad" role="alert">
         <mat-icon>error</mat-icon>

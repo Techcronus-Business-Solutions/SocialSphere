@@ -94,8 +94,8 @@
   .bento { grid-template-columns: repeat(12, 1fr); }
   .t1 { grid-column: span 7; }
   .t2 { grid-column: span 5; }
-  .t3 { grid-column: span 7; }
-  .t4 { grid-column: span 5; }
+  .t3, .t8 { grid-column: span 7; }
+  .t4, .t7 { grid-column: span 5; }
   .t5, .t6 { grid-column: span 6; }
 }
 

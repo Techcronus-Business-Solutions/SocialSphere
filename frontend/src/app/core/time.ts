@@ -107,3 +107,8 @@ export function wallToInstant(date: string, time: string, zone: string): WallRes
   if (fits.length > 1) return { ok: false, reason: 'ambiguous' };
   return { ok: true, instant: new Date(fits[0]) };
 }
+
+/** "7 PM" for 19. 24 is midnight. */
+export function hourLabel(hour: number): string {
+  return `${hour % 12 === 0 ? 12 : hour % 12} ${hour % 24 < 12 ? 'AM' : 'PM'}`;
+}

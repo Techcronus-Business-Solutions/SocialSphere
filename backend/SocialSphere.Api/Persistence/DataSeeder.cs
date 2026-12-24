@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using SocialSphere.Api.Options;
 
 namespace SocialSphere.Api.Persistence;
 
 /// <summary>
-/// Creates the demo workspace when the database has no users, so it is safe to call on every startup.
+/// Creates the demo workspace when the database has no users, so it is safe to call on every startup. Does nothing to an empty
+/// database when the demo workspace is turned off (Demo:Enabled = false).
 /// To start over: run the API with --reset-db, or use "Reset demo data" in the app.
 /// </summary>
 public static class DataSeeder
@@ -23,6 +26,8 @@ public static class DataSeeder
             await services.GetRequiredService<DemoDataService>().BackfillSampleStoryAsync(ct);
             return;
         }
+
+        if (!services.GetRequiredService<IOptions<DemoOptions>>().Value.Enabled) return;
 
         logger.LogInformation("Database has no users. Creating the demo workspace...");
         await services.GetRequiredService<DemoDataService>().SeedNewDemoUserAsync(ct);

@@ -14,113 +14,111 @@ public sealed class PublishingService(
     PublishLog log,
     ILogger<PublishingService> logger)
 {
-    public async Task<PublishResultDto> PublishAsync(PublishRequest req, CancellationToken ct)
+    /// <summary>Whether a post to this platform would really be sent, going by the account, the plan and the live switch.</summary>
+    public async Task<bool> IsLiveAsync(SocialPlatform platform, CancellationToken ct) =>
+        (await statusService.GetStatusAsync(platform, ct)).PublishMode == PublishMode.Live;
+
+    public async Task<PublishResultDto> PublishAsync(PublishRequest req, CancellationToken ct, SendHooks? hooks = null)
     {
         Task<PublishResultDto> Record(PublishResultDto r) => log.AddAsync(r, req.PostId, ct);
 
         var (status, account) = await statusService.GetWithAccountAsync(req.Platform, ct);
         var reasons = new List<string>();
 
-        // Demo content is never published live, whatever the account state.
+        // Demo content nobody confirmed is never published live, whatever the account state.
         if (req.IsDemoContent && status.PublishMode == PublishMode.Live)
-            reasons.Add("This post is sample content, so it wasn't sent to your real account.");
+            reasons.Add(req.WhyDemo ?? "This post is sample content, so it wasn't sent to your real account.");
 
         var live = status.PublishMode == PublishMode.Live && !req.IsDemoContent;
 
-        // Live video posting needs a separate, resumable upload that isn't built yet. Say so instead of quietly
-        // posting only the cover picture.
-        if (live && req.HasVideo)
-        {
-            return await Record(Result(req, PublishMode.Live, false, false, null, null,
-                "Videos can't be posted live yet, so nothing was posted. Remove the video to post the picture and text.",
-                ["Pictures and text can be posted live. Videos can't yet."]));
-        }
-
-        if (live && req.Platform == SocialPlatform.Instagram && InstagramPictureProblem(req) is { } problem)
-        {
-            return await Record(Result(req, status.PublishMode, false, false, null, null, problem,
-                ["Instagram posts need a JPEG picture. Text-only posts aren't possible on Instagram."]));
-        }
+        // A post built from a web address (no stored file) still works: Meta fetches the picture itself.
+        IReadOnlyList<SendItem> items = req.Items.Count > 0 || string.IsNullOrWhiteSpace(req.ImageUrl)
+            ? req.Items
+            : [new SendItem(false, null, "image/jpeg", req.ImageUrl)];
 
         if (!live)
         {
+            // Nobody is there to read "practice" when a scheduled post's time comes. If the connection stopped working since, say
+            // that the post didn't go out: it is tried again and then handed back, instead of looking finished.
+            if (req.Scheduled && !req.IsDemoContent && await statusService.BrokenConnectionAsync(req.Platform, ct) is { } broken)
+                return await Record(Result(req, PublishMode.Live, false, false, null, null, broken, []));
+
             if (reasons.Count == 0) reasons.AddRange(status.Notices);
-            if (req.Platform == SocialPlatform.Instagram && string.IsNullOrWhiteSpace(req.ImageUrl))
-                reasons.Add("Note: live Instagram posts need a JPEG picture. Add one in the composer.");
+            if (req.Platform == SocialPlatform.Instagram && items.Count == 0)
+                reasons.Add("Note: live Instagram posts need a picture or a video. Add one in the composer.");
             var fakeId = $"sim_{req.Platform.ToString().ToLowerInvariant()}_{Guid.NewGuid():N}"[..28];
             return await Record(Result(req, status.Configured ? PublishMode.Simulated : PublishMode.Demo, true, true, fakeId, null,
                 $"Practice publish. Nothing was posted to {req.Platform}.", reasons));
+        }
+
+        if (PostFit.Problem(req.Platform, items) is { } problem)
+            return await Record(Result(req, PublishMode.Live, false, false, null, null, problem.Message, problem.Hint is null ? [] : [problem.Hint]));
+
+        if (req.Platform == SocialPlatform.Instagram && items.Any(i => !i.IsVideo && string.IsNullOrWhiteSpace(i.PublicUrl)))
+        {
+            logger.LogWarning("A live Instagram post couldn't be sent: Instagram downloads pictures from the internet and Meta__PublicBaseUrl isn't set. Set it to the public https address of this API (a tunnel, see the README) and restart.");
+            return await Record(Result(req, PublishMode.Live, false, false, null, null,
+                "Live Instagram posting isn't available right now, so this post wasn't sent. Facebook posts are not affected. Please try again later.",
+                ["Instagram posts need a JPEG picture. Text-only posts aren't possible on Instagram."]));
         }
 
         var token = store.UnprotectToken(account!);
         if (token is null)
             return await Record(Result(req, PublishMode.Live, false, false, null, null, $"Your {req.Platform} connection needs to be set up again. Click Reconnect with {req.Platform} on the Social accounts page.", []));
 
-        MetaGraphClient.GraphResult res;
-        if (req.Platform == SocialPlatform.Instagram)
-            res = await graph.PublishInstagramAsync(account!.AccountId, token, req.Text, req.ImageUrl!, ct);
-        else if (req.LocalImage is { } local && string.IsNullOrWhiteSpace(req.ImageUrl))
-            res = await graph.PublishFacebookPhotoFileAsync(account!.AccountId, token, req.Text, req.Link, local.Path, local.ContentType, ct);
-        else
-            res = await graph.PublishFacebookAsync(account!.AccountId, token, req.Text, req.Link, req.ImageUrl, ct);
+        var sent = req.Platform == SocialPlatform.Instagram
+            ? await graph.SendToInstagramAsync(account!.AccountId, token, req.Text, items, req.Collaborators, req.ReelOnly, hooks ?? SendHooks.None, ct)
+            : await graph.SendToFacebookAsync(account!.AccountId, token, req.Text, req.Link, items, hooks ?? SendHooks.None, ct);
 
-        if (!res.Ok)
-        {
-            logger.LogWarning("Live publish to {Platform} failed: {Error}", req.Platform, res.Error);
-            return await Record(Result(req, PublishMode.Live, false, false, null, null, res.Error ?? "Publishing failed. Please try again in a few minutes.", []));
-        }
-
-        var body = res.Body!.Value;
-        var postId = body.TryGetProperty("post_id", out var pid) ? pid.GetString()
-                   : body.TryGetProperty("id", out var id) ? id.GetString() : null;
-        var hint = req.Platform == SocialPlatform.Facebook && postId is not null ? $"https://www.facebook.com/{postId}"
-                 : req.Platform == SocialPlatform.Instagram && postId is not null ? await graph.GetInstagramPermalinkAsync(postId, token, ct)
-                 : null;
-
-        return await Record(Result(req, PublishMode.Live, true, false, postId, hint,
-            $"Published to {status.DisplayName} on {req.Platform}.", []));
+        return await Record(await FinishAsync(req, status.DisplayName, sent, token, hooks ?? SendHooks.None, ct));
     }
 
-    /// <summary>
-    /// What stops a live Instagram post before anything is sent, in plain words, or null when it can go. Instagram feed
-    /// posts need one JPEG picture, between 4:5 (tall) and 1.91:1 (wide), under 8 MB, that Instagram can download.
-    /// </summary>
-    private string? InstagramPictureProblem(PublishRequest req)
+    /// <summary>Finishes a publish that was interrupted by a restart after Instagram had already prepared it.</summary>
+    public async Task<PublishResultDto> FinishInterruptedAsync(PublishRequest req, string uploadId, CancellationToken ct, SendHooks hooks)
     {
-        if (req.LocalImage is { } local)
-        {
-            if (local.ContentType != "image/jpeg")
-                return $"Instagram only accepts JPEG pictures, and this one is {(local.ContentType == "image/png" ? "a PNG" : "a WebP")}. Upload it again as a .jpg (JPEG) file.";
+        var (status, account) = await statusService.GetWithAccountAsync(req.Platform, ct);
+        var token = account is null ? null : store.UnprotectToken(account);
+        var sent = token is null
+            ? SentPost.Failed($"Your {req.Platform} connection needs to be set up again.")
+            : await graph.FinishInstagramAsync(account!.AccountId, token, uploadId, hooks, ct);
+        return await log.AddAsync(await FinishAsync(req, status.DisplayName, sent, token ?? "", hooks, ct), req.PostId, ct);
+    }
 
-            try
+    /// <summary>The steps after a post is live (first comment, comments off) and the result to show. None of them can turn a live post into a failure.</summary>
+    private async Task<PublishResultDto> FinishAsync(PublishRequest req, string? accountName, SentPost sent, string token, SendHooks hooks, CancellationToken ct)
+    {
+        if (!sent.Ok)
+        {
+            logger.LogWarning("Live publish to {Platform} failed: {Error}", req.Platform, sent.Error);
+            return sent.Unsure
+                ? Result(req, PublishMode.Live, false, false, null, null,
+                    $"We lost the connection just as this was being posted, so it may already be on {req.Platform}. Look there before you publish it again.", [], unsure: true)
+                : Result(req, PublishMode.Live, false, false, null, null, sent.Error ?? "Publishing failed. Please try again in a few minutes.", []);
+        }
+
+        var notes = new List<string>();
+        if (sent.Note is not null) notes.Add(sent.Note);
+        if (sent.Id is { } id)
+        {
+            if (!string.IsNullOrWhiteSpace(req.FirstComment))
             {
-                if (new FileInfo(local.Path).Length > InstagramMaxPictureBytes)
-                    return "Instagram only accepts pictures up to 8 MB. Upload a smaller JPEG.";
-                if (ImageInspector.Inspect(File.ReadAllBytes(local.Path)).Info is { } info)
-                {
-                    var ratio = (double)info.Width / info.Height;
-                    if (ratio < InstagramMinRatio || ratio > InstagramMaxRatio)
-                        return $"Instagram feed pictures must be between 4:5 (tall) and 1.91:1 (wide). This one is {info.Width} × {info.Height}. Crop it and upload it again.";
-                }
+                hooks.Stage("finishing", null);
+                var comment = await graph.AddCommentAsync(req.Platform, id, req.FirstComment.Trim(), token, ct);
+                if (!comment.Ok) notes.Add($"The post is live, but the first comment wasn't added. {comment.Error}");
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            if (req.CommentsOff && req.Platform == SocialPlatform.Instagram)
             {
-                return "We couldn't read the picture. Please upload it again in the composer.";
+                hooks.Stage("finishing", null);
+                var off = await graph.SetInstagramCommentsAsync(id, enabled: false, token, ct);
+                if (!off.Ok) notes.Add($"The post is live, but comments are still on. {off.Error}");
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(req.ImageUrl)) return null;
-        if (req.LocalImage is null) return "Instagram posts need a picture. Add one in the composer.";
-        logger.LogWarning("A live Instagram post couldn't be sent: Instagram downloads pictures from the internet and Meta__PublicBaseUrl isn't set. Set it to the public https address of this API (a tunnel, see the README) and restart.");
-        return "Live Instagram posting isn't available right now, so this post wasn't sent. Facebook posts are not affected. Please try again later.";
+        return Result(req, PublishMode.Live, true, false, sent.Id, sent.Permalink, $"Published to {accountName ?? req.Platform.ToString()} on {req.Platform}.", notes);
     }
-
-    private const long InstagramMaxPictureBytes = 8 * 1024 * 1024;
-    private const double InstagramMinRatio = 0.8;     // 4:5
-    private const double InstagramMaxRatio = 1.91;    // 1.91:1
 
     private static PublishResultDto Result(PublishRequest req, PublishMode mode, bool success, bool simulated,
-        string? postId, string? permalink, string message, IReadOnlyList<string> reasons) =>
+        string? postId, string? permalink, string message, IReadOnlyList<string> reasons, bool unsure = false) =>
         new(Guid.NewGuid(), req.Platform, mode, success, simulated, postId, permalink, message, reasons,
-            req.Text.Length > 140 ? req.Text[..140] + "…" : req.Text, req.IsDemoContent, DateTimeOffset.UtcNow);
+            req.Text.Length > 140 ? req.Text[..140] + "…" : req.Text, req.IsDemoContent, DateTimeOffset.UtcNow, unsure);
 }

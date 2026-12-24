@@ -1,16 +1,17 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { PublishResult } from '../../core/models';
 import { ZonedDatePipe } from '../../shared/zoned-date.pipe';
 
 @Component({
   selector: 'app-history-page',
-  imports: [ZonedDatePipe],
+  imports: [RouterLink, ZonedDatePipe],
   template: `
     <div class="page">
       <div class="page-head row">
         <div>
-          <p class="muted">Every publish attempt, live or practice, saved to your workspace. Times are shown in your time zone.</p>
+          <p class="muted">Everything that was published or tried, live or practice. Times are shown in your time zone.</p>
         </div>
         <span class="spacer"></span>
         <button (click)="load()">Refresh</button>
@@ -27,16 +28,22 @@ import { ZonedDatePipe } from '../../shared/zoned-date.pipe';
               <span class="platform-dot" [class]="r.platform">{{ r.platform[0] }}</span>
               <div class="main">
                 <div class="row">
-                  @if (!r.success) { <span class="badge bad">Failed</span> }
+                  @if (!r.success && r.unsure) { <span class="badge warn">Please check</span> }
+                  @else if (!r.success) { <span class="badge bad">Failed</span> }
                   @else if (r.simulated) { <span class="badge demo">Practice</span> }
                   @else { <span class="badge ok">Live</span> }
                   @if (r.isDemoContent) { <span class="badge demo plain">Sample content</span> }
                   <span class="muted small">{{ r.at | zonedDate }}</span>
                 </div>
                 <p>{{ r.message }}</p>
+                @for (why of r.reasons; track $index) { <p class="small">{{ why }}</p> }
                 <p class="muted small preview">“{{ r.textPreview }}”</p>
-                @if (r.permalinkHint) { <p class="small"><a [href]="r.permalinkHint" target="_blank" rel="noopener noreferrer">View the post on {{ r.platform }}</a></p> }
-                @if (r.postId) { <p class="mono muted">{{ r.postId }}</p> }
+                @if (r.permalinkHint || r.savedPostId) {
+                  <p class="small links">
+                    @if (r.permalinkHint) { <a [href]="r.permalinkHint" target="_blank" rel="noopener noreferrer">View the post on {{ r.platform }}</a> }
+                    @if (r.savedPostId) { <a [routerLink]="['/composer', r.savedPostId]">Open in SocialSphere</a> }
+                  </p>
+                }
               </div>
             </div>
           }
@@ -50,6 +57,7 @@ import { ZonedDatePipe } from '../../shared/zoned-date.pipe';
     .item:last-child { border-bottom: none; }
     .main { display: grid; gap: 4px; min-width: 0; }
     .preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .links { display: flex; gap: 16px; flex-wrap: wrap; }
   `,
 })
 export class HistoryPage implements OnInit {

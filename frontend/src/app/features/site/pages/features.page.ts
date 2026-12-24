@@ -2,10 +2,10 @@ import { Component, ElementRef, OnDestroy, afterNextRender, inject, signal } fro
 import { RouterLink } from '@angular/router';
 import { CtaBandComponent } from '../parts/cta-band.component';
 import { ShotComponent } from '../parts/shot.component';
-import { FEATURES, MORE } from '../site.data';
+import { FEATURES, FIT, MORE } from '../site.data';
 import { ParallaxDirective, RevealDirective, SpotlightDirective, calm } from '../site.directives';
 
-const LABELS: Record<string, string> = { studio: 'AI writer', composer: 'Previews', calendar: 'Calendar', story: 'Stories', analytics: 'Analytics', accounts: 'Connecting' };
+const LABELS: Record<string, string> = { studio: 'AI writer', composer: 'Posts', calendar: 'Calendar', story: 'Stories', inbox: 'Inbox', profiles: 'Your Page', analytics: 'Analytics', accounts: 'Connecting' };
 
 /** Every part of the app, one long section at a time, each beside a real screen. */
 @Component({
@@ -18,6 +18,7 @@ export class FeaturesPage implements OnDestroy {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly features = FEATURES;
   protected readonly more = MORE;
+  protected readonly fit = FIT;
   protected readonly current = signal(FEATURES[0].id);
   private io?: IntersectionObserver;
 

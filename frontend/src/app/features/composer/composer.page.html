@@ -14,64 +14,116 @@
         <span class="spacer"></span>
         <span class="badge plain" [class.ok]="post()?.status === 'Published'" [class.demo]="post()?.status === 'PublishedSimulated'">{{ statusLabel() }}</span>
         @if (sourceLabel(); as s) { <span class="badge demo plain">{{ s }}</span> }
-        @if (post()?.isSample) { <span class="badge demo plain">Sample</span> }
+        @if (post()?.isSample && isDemoContent()) { <span class="badge demo plain">Sample</span> }
         @if (dirty()) { <span class="badge warn plain">Unsaved changes</span> }
       </div>
       @if (manual && !post()) {
-        <p class="muted">Write your own post for Instagram or Facebook. Add a picture or video, check the live preview, then save it as a draft, schedule it or publish it.</p>
+        <p class="muted">Write your own post for Instagram, Facebook or both. Add pictures or a video, check the live preview, then save it as a draft, schedule it or publish it.</p>
       }
       @if (scheduledWhen(); as w) {
         <p class="small muted">Scheduled for <strong>{{ w.day }} at {{ w.time }}</strong> · {{ w.zone }}</p>
       }
     </div>
 
-    @if (readOnly()) {
+    @if (editingLive()) {
       <div class="alert info" role="status">
-        <span>This post was {{ post()?.status === 'Published' ? 'published' : 'run as a practice publish (nothing was posted)' }}, so it can’t be edited. Duplicate it to start a new draft from the same text.</span>
+        <span>You are changing the text of a post that is live on Facebook. People see the new text as soon as you save. Pictures can’t be changed on a live post.</span>
+      </div>
+    } @else if (post()?.status === 'PublishedSimulated') {
+      <div class="alert info" role="status">
+        <span>This was a practice publish: nothing was posted. The <a routerLink="/publish-log">Publish log</a> says why. Duplicate it to start a new draft from the same text.</span>
       </div>
     }
 
     <div class="layout">
       <!-- ================= Editor ================= -->
       <div class="stack">
-        <section class="card stack" [formGroup]="form" aria-labelledby="edit-title">
-          <h2 id="edit-title">Write the post</h2>
+        <!-- ================= On Facebook or Instagram ================= -->
+        @if (post(); as p) {
+          @if (p.live && !editingLive()) {
+            <section class="card stack" aria-labelledby="live-title">
+              <h2 id="live-title">On {{ p.platform }}</h2>
+              <app-live-post [post]="p" (editText)="editLive()" (changed)="livePostChanged($event)" />
+            </section>
+          }
+        }
 
-          <div class="two">
+        <section class="card stack" [formGroup]="form" aria-labelledby="edit-title">
+          <h2 id="edit-title">{{ readOnly() ? 'The post' : editingLive() ? 'Change the text' : 'Write the post' }}</h2>
+
+          @if (!post()) {
             <div class="field">
-              <span id="plat-label">Platform</span>
-              <div class="segmented" role="radiogroup" aria-labelledby="plat-label">
+              <span id="plat-label">Post to</span>
+              <div class="segmented channels" role="radiogroup" aria-labelledby="plat-label">
                 @for (p of platforms; track p) {
-                  <button type="button" role="radio" [class.active]="platform() === p" [attr.aria-checked]="platform() === p" [disabled]="readOnly()" (click)="form.controls.platform.setValue(p)">
+                  <button type="button" role="radio" [class.active]="!both() && platform() === p" [attr.aria-checked]="!both() && platform() === p" (click)="pick(p)">
                     <span class="platform-dot" [class]="p" aria-hidden="true">{{ p[0] }}</span> {{ p }}
                   </button>
                 }
+                <button type="button" role="radio" [class.active]="both()" [attr.aria-checked]="both()" (click)="pick('Both')" data-testid="both">
+                  <span class="two-dots" aria-hidden="true"><span class="platform-dot Instagram">I</span><span class="platform-dot Facebook">F</span></span> Both
+                </button>
+              </div>
+              @if (both()) { <span class="hint small">You write it once. After saving there is a version for each, which can stay the same or be changed separately.</span> }
+            </div>
+          } @else if (post()!.pair; as pair) {
+            <div class="versions" role="group" aria-label="The two versions of this post">
+              <div class="segmented">
+                <span class="version active" aria-current="page"><span class="platform-dot" [class]="platform()" aria-hidden="true">{{ platform()[0] }}</span>{{ platform() }}<small>{{ statusLabel() }}</small></span>
+                <a class="version" [routerLink]="['/composer', pair.id]" data-testid="other-version"><span class="platform-dot" [class]="pair.platform" aria-hidden="true">{{ pair.platform[0] }}</span>{{ pair.platform }}<small>{{ pairLabel() }}</small></a>
+              </div>
+              @if (openPair() && !locked()) {
+                <label class="check"><input type="checkbox" [checked]="keepSame()" (change)="keepSame.set($any($event.target).checked)" /><span>Keep both the same</span></label>
+                <button type="button" class="link small" (click)="separate()" [disabled]="working()">Separate them</button>
+              }
+              @if (keepSame() && openPair() && !pair.sameContent && !locked()) { <p class="small muted whole">Saving replaces the {{ pair.platform }} version with this text and these pictures.</p> }
+            </div>
+          } @else if (!locked()) {
+            <div class="field">
+              <span id="plat-label">Post to</span>
+              <div class="row">
+                <div class="segmented channels" role="radiogroup" aria-labelledby="plat-label">
+                  @for (p of platforms; track p) {
+                    <button type="button" role="radio" [class.active]="platform() === p" [attr.aria-checked]="platform() === p" (click)="pick(p)">
+                      <span class="platform-dot" [class]="p" aria-hidden="true">{{ p[0] }}</span> {{ p }}
+                    </button>
+                  }
+                </div>
+                <button type="button" (click)="addPair()" [disabled]="dirty() || working()" [title]="dirty() ? 'Save your changes first' : ''"><mat-icon aria-hidden="true">add</mat-icon>{{ post()!.platform === 'Instagram' ? 'Facebook' : 'Instagram' }} version</button>
               </div>
             </div>
-            <label class="field">
+          }
+
+          @if (shows().campaign) {
+            <label class="field campaign">
               Campaign
               <select formControlName="campaignId">
                 <option value="">No campaign</option>
                 @for (c of campaigns(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
               </select>
             </label>
-          </div>
+          }
 
-          <label class="field">
-            Hook <span class="hint">The first line people see. Optional.</span>
-            <input type="text" formControlName="hook" maxlength="300" placeholder="A short line that stops the scroll" />
-          </label>
+          @if (shows().hook) {
+            <label class="field">
+              Hook <span class="hint">The first line people see. Optional.</span>
+              <input type="text" formControlName="hook" maxlength="300" placeholder="A short line that stops the scroll" />
+            </label>
+          }
 
           <label class="field">
             Caption
             <textarea formControlName="caption" rows="8" placeholder="Write the main message here…" [class.invalid]="charCount() > limit().chars"></textarea>
           </label>
 
-          <label class="field">
-            Call to action <span class="hint">Tell people what to do next. Optional.</span>
-            <input type="text" formControlName="callToAction" maxlength="200" placeholder="e.g. Order ahead online" />
-          </label>
+          @if (shows().callToAction) {
+            <label class="field">
+              Call to action <span class="hint">Tell people what to do next. Optional.</span>
+              <input type="text" formControlName="callToAction" maxlength="200" placeholder="e.g. Order ahead online" />
+            </label>
+          }
 
+          @if (shows().hashtags) {
           <div class="field">
             <span id="tags-label">Hashtags</span>
             <div class="tags" [class.disabled]="readOnly()">
@@ -83,103 +135,60 @@
                   }
                 </span>
               }
-              <input type="text" [formControl]="tagInput" class="tag-input" aria-labelledby="tags-label" maxlength="80"
-                     [placeholder]="hashtags().length ? 'Add another' : 'Type a hashtag and press Enter'"
-                     (keydown)="tagKey($event)" (blur)="addTags(tagInput.value)" />
+              @if (!readOnly()) {
+                <input type="text" [formControl]="tagInput" class="tag-input" aria-labelledby="tags-label" maxlength="80"
+                       [placeholder]="hashtags().length ? 'Add another' : 'Type a hashtag and press Enter'"
+                       (keydown)="tagKey($event)" (blur)="addTags(tagInput.value)" />
+              }
             </div>
-            <span class="hint small muted">Press Enter, space or a comma to add. The “#” is added for you.</span>
+            @if (!readOnly()) { <span class="hint small muted">Press Enter, space or a comma to add. The “#” is added for you.</span> }
           </div>
+          }
 
-          <div class="field" aria-labelledby="img-label">
-            <span id="img-label">{{ videoName() ? 'Cover picture' : 'Image' }} <span class="hint">JPEG, PNG or WebP, up to {{ maxImageMb }} MB. {{ videoName() ? 'Shown on calendars, previews and as the video’s thumbnail.' : platform() === 'Instagram' ? 'Instagram posts need one to be scheduled.' : 'Optional.' }}</span></span>
-            @if (imageName()) {
-              <div class="img-row">
-                <div class="thumb">
-                  @if (imagePreview(); as src) {
-                    <img [src]="src" [alt]="form.controls.altText.value" (load)="thumbLoaded($event)" />
-                  } @else if (!imageError()) {
-                    <mat-spinner diameter="22" />
-                  }
-                </div>
-                <div class="img-meta">
-                  @if (imageInfo(); as i) {
-                    <span class="small">{{ i.width }} × {{ i.height }} pixels@if (i.sizeBytes) { · {{ sizeText(i.sizeBytes) }} }</span>
-                  }
-                  @if (!readOnly()) {
-                    <div class="row">
-                      <button type="button" (click)="fileInput.click()" [disabled]="uploading()"><mat-icon aria-hidden="true">swap_horiz</mat-icon>Replace</button>
-                      <button type="button" class="danger" (click)="removeImage()" [disabled]="uploading() || imageLocked()"><mat-icon aria-hidden="true">delete</mat-icon>Remove</button>
-                    </div>
-                    @if (imageLocked()) { <span class="small muted">This post is scheduled, so it keeps its picture. Unschedule it to remove the picture.</span> }
-                  }
-                </div>
-              </div>
-            } @else if (!readOnly()) {
-              <div class="dropzone" [class.dragging]="dragging()" (dragover)="dragOver($event)" (dragleave)="dragging.set(false)" (drop)="dropFile($event)">
-                <mat-icon aria-hidden="true">add_photo_alternate</mat-icon>
-                <span>Drag a picture here or <button type="button" class="link" (click)="fileInput.click()" [disabled]="uploading()">choose a file</button></span>
-              </div>
-            } @else {
-              <p class="small muted">This post has no picture.</p>
-            }
-            <input #fileInput type="file" class="visually-hidden" accept="image/jpeg,image/png,image/webp" tabindex="-1" aria-hidden="true" (change)="chooseFile(fileInput)" />
-            @if (uploading()) { <div class="row small" role="status"><mat-spinner diameter="16" /><span class="muted">Uploading…</span></div> }
-            @for (w of imageWarnings(); track w) { <div class="alert warn small" role="status">{{ w }}</div> }
-          </div>
-
-          <div class="field" aria-labelledby="vid-label">
-            <span id="vid-label">Video <span class="hint">Optional. MP4 or MOV, up to {{ maxVideoMb() }} MB on your {{ planName() }} plan. Instagram prefers 9:16 and 3 to 60 seconds.</span></span>
-            @if (videoName()) {
-              <div class="video-row">
-                <div class="player">
-                  @if (videoUrl(); as src) {
-                    <video #player [src]="src" [attr.poster]="imagePreview()" controls playsinline preload="metadata" aria-label="Video preview" (loadedmetadata)="playerMeta($event)" (error)="playerFailed()"></video>
-                  } @else if (!videoError()) {
-                    <mat-spinner diameter="22" />
-                  }
-                </div>
-                <div class="img-meta">
-                  @if (videoInfo(); as i) {
-                    <span class="small">{{ i.width }} × {{ i.height }}@if (i.seconds) { · {{ durationText(i.seconds) }} }@if (i.sizeBytes) { · {{ sizeText(i.sizeBytes) }} }</span>
-                  }
-                  @if (!readOnly()) {
-                    <div class="row">
-                      <button type="button" (click)="useThisFrame()" [disabled]="coverBusy() || !videoUrl()"><mat-icon aria-hidden="true">photo_camera</mat-icon>Use this frame as cover</button>
-                      <button type="button" (click)="videoInput.click()" [disabled]="videoUploading()"><mat-icon aria-hidden="true">swap_horiz</mat-icon>Replace</button>
-                      <button type="button" class="danger" (click)="removeVideo()" [disabled]="videoUploading()"><mat-icon aria-hidden="true">delete</mat-icon>Remove</button>
-                    </div>
-                    <span class="small muted">Pause on the frame you like, then choose “Use this frame as cover”.</span>
-                  }
-                  @if (coverBusy()) { <div class="row small" role="status"><mat-spinner diameter="16" /><span class="muted">Making the cover…</span></div> }
-                </div>
-              </div>
-            } @else if (!readOnly()) {
-              <div class="dropzone" [class.dragging]="videoDragging()" (dragover)="dragOverVideo($event)" (dragleave)="videoDragging.set(false)" (drop)="dropVideo($event)">
-                <mat-icon aria-hidden="true">video_call</mat-icon>
-                <span>Drag a video here or <button type="button" class="link" (click)="videoInput.click()" [disabled]="videoUploading()">choose a file</button></span>
-              </div>
-            } @else {
-              <p class="small muted">This post has no video.</p>
-            }
-            <input #videoInput type="file" class="visually-hidden" accept="video/mp4,video/quicktime,.mp4,.mov" tabindex="-1" aria-hidden="true" (change)="chooseVideo(videoInput)" />
-            @if (videoUploading()) { <div class="row small" role="status"><mat-spinner diameter="16" /><span class="muted">Uploading the video…</span></div> }
-            @for (w of videoWarnings(); track w) { <div class="alert warn small" role="status">{{ w }}</div> }
-            @if (videoName()) {
-              <p class="small muted">SocialSphere plans and previews video posts. Videos can’t be posted to Facebook or Instagram yet, so publishing stays in practice mode.</p>
-            }
-          </div>
-
-          <label class="field">
-            Image description <span class="hint">Alt text for people using screen readers. Optional.</span>
-            <input type="text" formControlName="altText" maxlength="500" placeholder="Describe the picture in a sentence" />
-          </label>
+          <app-media-gallery [targets]="targets()" [locked]="locked()" [keepLast]="keepPicture()" />
 
           @if (imageIdea && !post()) {
             <p class="idea small"><mat-icon aria-hidden="true">image</mat-icon><span><strong>Image idea:</strong> {{ imageIdea }}</span></p>
           }
 
+          @if (!editingLive() && (!locked() || form.controls.firstComment.value || collaborators().length)) {
+            <details class="extras" [open]="!!form.controls.firstComment.value || collaborators().length > 0 || form.controls.commentsOff.value || form.controls.reelOnly.value">
+              <summary>More options<span class="hint"> First comment{{ forInstagram() ? ', collaborators, comments' : '' }}</span></summary>
+              <div class="stack">
+                <label class="field">
+                  First comment <span class="hint">Added under your post as soon as it is live. A good place for a link or hashtags.</span>
+                  <textarea formControlName="firstComment" rows="2" maxlength="2200" class="short" placeholder="e.g. Order here: https://…"></textarea>
+                </label>
+                @if (hashtags().length && !locked()) { <div class="row"><button type="button" class="link small" (click)="tagsToComment()">Move the hashtags into the first comment</button></div> }
+                @if (form.controls.firstComment.value.trim()) {
+                  @for (t of targets(); track t) {
+                    @if (accounts.isLive(t) && !accounts.has(t, 'comments')) {
+                      <app-turn-on [platform]="t" feature="comments" [compact]="true" [heading]="'Comments for ' + t + ' are off'" text="Turn them on so the first comment can be added. Save your draft before you go." />
+                    }
+                  }
+                }
+
+                @if (forInstagram()) {
+                  <div class="field">
+                    <span id="collab-label">Collaborators <span class="hint">Instagram accounts invited to show this post on their profile too. Up to {{ maxCollaborators }}. They have to accept.</span></span>
+                    <div class="tags" [class.disabled]="locked()">
+                      @for (c of collaborators(); track c) {
+                        <span class="chip">{{ '@' + c }}@if (!locked()) { <button type="button" class="chip-x" (click)="removeCollaborator(c)" [attr.aria-label]="'Remove ' + c"><mat-icon aria-hidden="true">close</mat-icon></button> }</span>
+                      }
+                      @if (collaborators().length < maxCollaborators) {
+                        <input type="text" [formControl]="collabInput" class="tag-input" aria-labelledby="collab-label" maxlength="31" placeholder="username" (keydown)="collabKey($event)" (blur)="addCollaborator(collabInput.value)" />
+                      }
+                    </div>
+                  </div>
+                  <label class="check"><input type="checkbox" formControlName="commentsOff" /><span>Turn off comments on Instagram</span></label>
+                  @if (isReel()) { <label class="check"><input type="checkbox" formControlName="reelOnly" /><span>Show it only on the Reels tab, not in the feed</span></label> }
+                }
+              </div>
+            </details>
+          }
+
           <div class="row counters small" aria-live="polite">
-            <span [class.over]="charCount() > limit().chars">{{ charCount().toLocaleString('en-US') }} / {{ limit().chars.toLocaleString('en-US') }} characters</span>
+            <span [class.over]="charCount() > limit().chars">{{ charCount().toLocaleString('en-US') }} / {{ limit().chars.toLocaleString('en-US') }} characters{{ targets().length > 1 ? ' (Instagram’s limit)' : '' }}</span>
             @if (limit().hashtags; as max) {
               <span [class.over]="hashtagCount() > max">{{ hashtagCount() }} / {{ max }} hashtags</span>
             } @else {
@@ -194,6 +203,7 @@
 
 
         <!-- ================= Schedule ================= -->
+        @if (!locked()) {
         <section class="card stack" aria-labelledby="sched-title">
           <div class="row">
             <h2 id="sched-title">Schedule</h2>
@@ -201,9 +211,6 @@
             @if (post()?.status === 'Scheduled') { <span class="badge ok">Scheduled</span> }
           </div>
 
-          @if (readOnly()) {
-            <p class="muted small">This post is already published, so it can't be scheduled again.</p>
-          } @else {
             @if (post()?.status === 'Scheduled' && scheduledWhen(); as w) {
               <div class="when">
                 <mat-icon aria-hidden="true">event_available</mat-icon>
@@ -213,6 +220,7 @@
                   @if (scheduledElsewhere(); as e) { <div class="small muted">{{ e }}</div> }
                 </div>
               </div>
+              @if (!scheduleOpen()) { <app-goes-live [targets]="goesTo()" [confirmed]="post()!.liveConfirmed" [offer]="true" [busy]="scheduling() || dirty()" (confirm)="confirmLive()" /> }
               @if (!scheduleOpen()) {
                 <div class="row">
                   <button type="button" (click)="scheduleOpen.set(true)" [disabled]="scheduling() || !!scheduleBlocker()"><mat-icon aria-hidden="true">edit_calendar</mat-icon>Change time</button>
@@ -222,41 +230,41 @@
                 @if (scheduleBlocker(); as why) { <p class="small muted">{{ why }}</p> }
               }
             }
+            @if (openPair(); as pair) {
+              <label class="check"><input type="checkbox" [checked]="scheduleBoth()" (change)="scheduleBoth.set($any($event.target).checked)" />
+                <span>{{ post()?.status === 'Scheduled' && !scheduleOpen() ? 'Do the same with the ' + pair.platform + ' version' : 'Schedule the ' + pair.platform + ' version for the same time' }}@if (pair.status === 'Scheduled') { <span class="muted small"> (it is scheduled now)</span> }</span></label>
+            }
             @if (showScheduleForm()) {
               @if (scheduleBlocker(); as why) {
                 <p class="muted small">{{ why }}</p>
               } @else {
                 <app-schedule-form
+                  [platform]="platform()"
+                  [targets]="scheduleTargets()"
+                  [(confirmed)]="readIt"
                   [initial]="scheduleStart()"
                   [busy]="scheduling()"
                   [cancellable]="scheduleOpen()"
-                  [submitLabel]="post()?.status === 'Scheduled' ? 'Save new time' : 'Schedule post'"
+                  [submitLabel]="post()?.status === 'Scheduled' ? 'Save new time' : openPair() && scheduleBoth() ? 'Schedule both' : 'Schedule post'"
                   (submitted)="submitSchedule($event)"
                   (cancelled)="scheduleOpen.set(false)" />
               }
             }
-          }
         </section>
+        }
 
         <!-- ================= Publish ================= -->
         @if (post(); as p) {
-          <section class="card stack" aria-labelledby="pub-title">
-            <div class="row">
+          @if (!editingLive() && p.status !== 'PublishedSimulated' || justPublished()) {
+            <section class="card stack" aria-labelledby="pub-title" [hidden]="p.status === 'Published' && !justPublished()">
               <h2 id="pub-title">Publish</h2>
-              <span class="spacer"></span>
-              @if (p.status === 'Published') { <span class="badge ok">Published</span> }
-              @else if (p.status === 'PublishedSimulated') { <span class="badge demo">Practice publish</span> }
-            </div>
-            @if (readOnly() && !justPublished()) {
-              <p class="muted small">This post is already published.</p>
-            } @else {
-              <app-publish-panel [post]="p" [blocker]="publishBlocker()" (published)="onPublished($event)" />
-            }
-          </section>
+              <app-publish-panel [post]="p" [blocker]="publishBlocker()" (changed)="onPublished($event)" />
+            </section>
+          }
         }
 
         <!-- ================= AI rewrite ================= -->
-        @if (!readOnly()) {
+        @if (!readOnly() || editingLive()) {
           <section class="card stack" aria-labelledby="assist-title">
             <div class="row">
               <h2 id="assist-title">Rewrite with AI</h2>
@@ -302,42 +310,46 @@
       <aside class="preview-col">
         <div class="card stack preview-card">
           <div class="row">
-            <h2>{{ platform() }} preview</h2>
+            <h2>Preview</h2>
             <span class="spacer"></span>
             @if (isDemoContent()) { <span class="badge demo">Sample content</span> }
+            @if (targets().length > 1) {
+              <div class="segmented mini" role="group" aria-label="Preview for">
+                @for (t of targets(); track t) { <button type="button" [class.active]="previewOf() === t" [attr.aria-pressed]="previewOf() === t" (click)="previewOf.set(t)">{{ t }}</button> }
+              </div>
+            } @else { <span class="small muted">{{ platform() }}</span> }
           </div>
 
-          @if (text().trim()) {
-            @if (platform() === 'Instagram') {
-              <app-instagram-preview [caption]="text()" [handle]="handle()" [imageUrl]="imagePreview()" [videoUrl]="videoUrl()" [altText]="form.controls.altText.value" [topic]="previewTopic()" [isDemo]="isDemoContent()" />
+          @if (text().trim() || previewMedia().length) {
+            @if (previewOf() === 'Instagram') {
+              <app-instagram-preview [caption]="text()" [handle]="handle()" [media]="previewMedia()" [collaborators]="collaborators()" [firstComment]="form.controls.firstComment.value" [topic]="previewTopic()" [isDemo]="isDemoContent()" />
             } @else {
-              <app-facebook-preview [text]="text()" [pageName]="pageName()" [link]="firstUrl()" [imageUrl]="imagePreview()" [videoUrl]="videoUrl()" [altText]="form.controls.altText.value" [isDemo]="isDemoContent()" />
+              <app-facebook-preview [text]="text()" [pageName]="pageName()" [link]="firstUrl()" [media]="previewMedia()" [firstComment]="form.controls.firstComment.value" [isDemo]="isDemoContent()" />
             }
           } @else {
             <div class="empty">
-              <span class="platform-dot big" [class]="platform()" aria-hidden="true">{{ platform()[0] }}</span>
-              <p>Your {{ platform() }} preview will appear here.</p>
+              <span class="platform-dot big" [class]="previewOf()" aria-hidden="true">{{ previewOf()[0] }}</span>
+              <p>Your {{ targets().length > 1 ? 'Instagram and Facebook' : previewOf() }} preview will appear here.</p>
               <p class="muted small">Start writing and it updates as you type.</p>
             </div>
           }
 
-
           <div class="actions">
             @if (!readOnly()) {
-              <button type="button" class="primary" (click)="save()" [disabled]="saving() || working() || !dirty() || problems().length > 0">
-                <mat-icon aria-hidden="true">save</mat-icon>{{ saving() ? 'Saving…' : post() ? 'Save changes' : 'Save draft' }}
+              <button type="button" class="primary" (click)="save()" [disabled]="saving() || working() || !dirty() || problems().length > 0 || gallery.uploading().length > 0">
+                <mat-icon aria-hidden="true">save</mat-icon>{{ saving() ? 'Saving…' : gallery.uploading().length ? 'Uploading…' : editingLive() ? 'Save on Facebook' : post() ? (openPair() && keepSame() ? 'Save both' : 'Save changes') : both() ? 'Save for both' : 'Save draft' }}
               </button>
-              @if (dirty()) { <button type="button" (click)="discard()" [disabled]="saving() || working()">{{ post() ? 'Discard changes' : 'Discard' }}</button> }
+              @if (dirty() || editingLive()) { <button type="button" (click)="discard()" [disabled]="saving() || working()">{{ editingLive() ? 'Cancel' : post() ? 'Discard changes' : 'Discard' }}</button> }
             }
             @if (post(); as p) {
               <button type="button" (click)="duplicate()" [disabled]="saving() || working()"><mat-icon aria-hidden="true">content_copy</mat-icon>{{ readOnly() ? 'Duplicate as new draft' : 'Duplicate' }}</button>
-              @if (!readOnly()) {
+              @if (!locked() || (readOnly() && !editingLive() && p.status !== 'Publishing')) {
                 <span class="spacer"></span>
                 @if (!confirmDelete()) {
-                  <button type="button" class="danger" (click)="confirmDelete.set(true)" [disabled]="saving() || working()"><mat-icon aria-hidden="true">delete</mat-icon>Delete</button>
+                  <button type="button" class="danger" (click)="confirmDelete.set(true)" [disabled]="saving() || working()"><mat-icon aria-hidden="true">delete</mat-icon>{{ readOnly() ? 'Remove from SocialSphere' : 'Delete' }}</button>
                 } @else {
-                  <span class="small">Delete this post?</span>
-                  <button type="button" class="danger" (click)="remove()" [disabled]="working()">Yes, delete</button>
+                  <span class="small">{{ deleteQuestion() }}</span>
+                  <button type="button" class="danger" (click)="remove()" [disabled]="working()">{{ stillLive() ? 'Yes, remove it here' : 'Yes, delete' }}</button>
                   <button type="button" (click)="confirmDelete.set(false)" [disabled]="working()">Cancel</button>
                 }
               }
